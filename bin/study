@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""Overnight model study on real StudioPilot cards and on the llm-dev evals.
+
+    bin/study                 the full matrix below
+    bin/study --dry           create and remove the worktrees, run no model
+
+Each card is replayed in a throwaway git worktree of the clone, at the commit
+just before the one that landed it in main, with the card text of today.
+After the run: the card's checks (runner), the whole suite, and the distance
+of the model's files from the code that landed (lines that differ, -w).
+
+Env: MODELS, EVAL_MODELS, CARDS (space separated), TIMEOUT (s per card),
+REPO (clone), SRC (cards folder). Results: runs/study-<time>/ (results.jsonl,
+summary.md, one patch per run, study.log); runs/study-latest points there.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # only for a dry run on an old python
+    import tomli as tomllib
+
+LAB = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+HOME = os.path.expanduser("~")
+REPO = os.environ.get("REPO", f"{HOME}/code/studiopilot-local")
+SRC = os.environ.get("SRC", f"{HOME}/code/studiopilot/docs/tasks")
+LLM = os.path.join(LAB, "bin", "llm")
+
+MODELS = os.environ.get(
+    "MODELS", "qwen-coder-next-mlx6 gpt-oss-120b-gguf-128k qwen38-mlx").split()
+EVAL_MODELS = os.environ.get("EVAL_MODELS", "qwen38-mlx").split()
+EVALS = ["durations", "cron"]
+EVAL_REPEAT = 3
+TIMEOUT = int(os.environ.get("TIMEOUT", "1200"))
+
+# card -> commit that landed it in main. "trap": red with Qwen on 9-11 Nov
+# (new file / whole format); "control": green with Qwen.
+CARDS = {
+    "061": ("05f87e6", "trap"),
+    "064": ("484bc7c", "trap"),
+    "068": ("8368c22", "trap"),
+    "071": ("34ef86f", "trap"),
+    "072": ("34ef86f", "trap"),
+    "063": ("6da462c", "control"),
+    "065": ("bd7c53e", "control"),
+    "069": ("6fd755d", "control"),
+    "076": ("2981832", "control"),
+    "078": ("1cd2806", "control"),
+}
+if os.environ.get("CARDS"):
+    CARDS = {c: CARDS[c] for c in os.environ["CARDS"].split()}
+
+DRY = "--dry" in sys.argv
+
+
+def sh(cmd, cwd=None, timeout=None):
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def log(msg):
+    line = f"{datetime.now():%H:%M:%S} {msg}"
+    print(line, flush=True)
+    with open(os.path.join(OUT, "study.log"), "a") as f:
+        f.write(line + "\n")
+
+
+def thermal():
+    if DRY:
+        return "-"
+    code, out = sh(["notifyutil", "-g", "com.apple.system.thermalpressurelevel"])
+    return out.split()[-1] if code == 0 and out else "?"
+
+
+def cool():
+    """Wait up to 10 min for thermal pressure 0, like bin/batch."""
+    for _ in range(60):
+        if thermal() in ("0", "-"):
+            return True
+        time.sleep(10)
+    return False
+
+
+def card_file(card):
+    for name in sorted(os.listdir(SRC)):
+        if name.startswith(card + "-") and name.endswith(".md"):
+            return os.path.join(SRC, name)
+    raise SystemExit(f"{card}: no card in {SRC}")
+
+
+def front(path):
+    return tomllib.loads(open(path).read().split("+++")[1])
+
+
+def healthy(model):
+    code, out = sh([LLM, "status", model])
+    return '"healthy": true' in out
+
+
+def stop_all():
+    for m in set(MODELS) | set(EVAL_MODELS):
+        sh([LLM, "stop", m])
+
+
+def serve(model):
+    stop_all()  # two big models do not fit together
+    code, out = sh([LLM, "serve", model])
+    for _ in range(200):
+        if healthy(model):
+            return True
+        time.sleep(3)
+    log(f"{model} did not start: {out[-300:]}")
+    return False
+
+
+def ref_distance(wt, ref, edits):
+    """Lines that differ (added + removed, ignoring whitespace) from the landed code."""
+    sh(["git", "add", "-N", "--"] + edits, cwd=wt)
+    code, out = sh(["git", "diff", "-w", "--numstat", ref, "--"] + edits, cwd=wt)
+    total = 0
+    for line in out.splitlines():
+        a, d, *_ = line.split("\t")
+        if a.isdigit() and d.isdigit():
+            total += int(a) + int(d)
+    return total
+
+
+def run_card(card, model):
+    ref, kind = CARDS[card]
+    src = card_file(card)
+    meta = front(src)
+    edits = list(meta["edit"])
+    wt = os.path.join(OUT, f"wt-{card}-{model}")
+    code, base = sh(["git", "rev-parse", ref + "^"], cwd=REPO)
+    code, out = sh(["git", "worktree", "add", "-q", "--detach", wt, base], cwd=REPO)
+    if code:
+        log(f"{card} {model}: worktree failed: {out}")
+        return
+    os.makedirs(os.path.join(wt, "docs/tasks/local"), exist_ok=True)
+    rel = os.path.join("docs/tasks/local", os.path.basename(src))
+    with open(src) as f, open(os.path.join(wt, rel), "w") as g:
+        g.write(f.read())
+    os.symlink(os.path.join(REPO, ".venv"), os.path.join(wt, ".venv"))
+
+    row = {"card": card, "kind": kind, "model": model, "base": base[:7], "ref": ref,
+           "edit_format": meta.get("edit_format"), "edits": edits}
+    waited = time.time()
+    row["cool_start"] = cool()
+    row["cool_wait_s"] = round(time.time() - waited)
+    row["thermal_start"] = thermal()
+    start = time.time()
+    if DRY:
+        code, out = 0, "{}"
+    else:
+        try:
+            code, out = sh([LLM, "run", rel, "--model", model, "--repo", ".",
+                            "--timeout", str(TIMEOUT)], cwd=wt, timeout=TIMEOUT + 900)
+        except subprocess.TimeoutExpired:
+            code, out = -9, "killed by bin/study"
+    row["seconds"] = round(time.time() - start)
+    row["thermal_end"] = thermal()
+
+    run_meta = {}
+    if not DRY:
+        dirs = sorted(d for d in os.listdir(os.path.join(LAB, "runs"))
+                      if d.endswith("-" + card) and d[:8].isdigit())
+        if dirs:
+            p = os.path.join(LAB, "runs", dirs[-1], "meta.json")
+            if os.path.exists(p) and os.path.getmtime(p) >= start - 5:
+                run_meta = json.load(open(p))
+                row["run_dir"] = run_meta.get("run_dir")
+    row["passed"] = bool(run_meta.get("passed"))
+    for k in ("timed_out", "empty_files", "stray_files", "llm_errors"):
+        row[k] = run_meta.get(k)
+    row["checks_failed"] = [c["cmd"][:80] for c in run_meta.get("checks", [])
+                            if c.get("returncode")]
+    # mlx_lm.server stays up after a Metal out-of-memory but answers 404 to
+    # everything: record it and restart it, or every later card is a fake red.
+    row["server_died"] = any("generation thread died" in e or "Empty response" in e
+                             for e in (row["llm_errors"] or []))
+    if row["server_died"] and not DRY:
+        log(f"{card} {model}: server died (Metal OOM?), restarting it")
+        serve(model)
+
+    if DRY:
+        row["suite"] = "dry"
+    else:
+        code, out = sh([".venv/bin/python", "-m", "unittest", "discover", "-s", "tests"],
+                       cwd=wt, timeout=600)
+        m = re.findall(r"^(Ran \d+ tests.*|OK.*|FAILED.*)$", out, re.M)
+        row["suite"] = " ".join(m)
+    row["suite_ok"] = row["suite"].endswith("OK") or " OK" in row["suite"]
+    row["fence_in_file"] = any(
+        os.path.exists(os.path.join(wt, e)) and
+        any(l.startswith("```") for l in open(os.path.join(wt, e), errors="replace"))
+        for e in edits)
+    row["diff_from_landed"] = ref_distance(wt, ref, edits)
+    row["identical_to_landed"] = row["diff_from_landed"] == 0
+
+    code, patch = sh(["git", "diff", base, "--"] + edits, cwd=wt)
+    with open(os.path.join(OUT, f"{card}-{model}.patch"), "w") as f:
+        f.write(patch + "\n")
+    sh(["git", "worktree", "remove", "--force", wt], cwd=REPO)
+    with open(os.path.join(OUT, "results.jsonl"), "a") as f:
+        f.write(json.dumps(row) + "\n")
+    verdict = "GREEN" if row["passed"] and row["suite_ok"] else "RED"
+    log(f"{card} {kind:7} {model:24} {verdict:5} {row['seconds']:5}s "
+        f"landed-diff={row['diff_from_landed']} thermal {row['thermal_start']}->"
+        f"{row['thermal_end']} {row['suite']}")
+
+
+def run_eval(name, model, i):
+    cool()
+    t0 = thermal()
+    start = time.time()
+    if DRY:
+        code, out = 0, ""
+    else:
+        try:
+            code, out = sh([LLM, "eval", name, "--model", model], cwd=LAB, timeout=2700)
+        except subprocess.TimeoutExpired:
+            code, out = -9, "killed by bin/study"
+    row = {"eval": name, "model": model, "repeat": i, "seconds": round(time.time() - start),
+           "thermal_start": t0, "thermal_end": thermal(), "output": out[-1500:]}
+    row["passed"] = False
+    p = os.path.join(LAB, "runs", "eval.jsonl")
+    if not DRY and os.path.exists(p) and os.path.getmtime(p) >= start:
+        last = json.loads(open(p).read().strip().splitlines()[-1])
+        if last.get("eval") == name and last.get("model") == model:
+            row["passed"] = bool(last.get("passed"))
+            row["hidden"] = f"{last.get('hidden_passed')}/{last.get('hidden_total')}"
+            row["rounds"] = last.get("rounds")
+    with open(os.path.join(OUT, "results.jsonl"), "a") as f:
+        f.write(json.dumps(row) + "\n")
+    log(f"eval {name} {model} #{i} passed={row['passed']} hidden={row.get('hidden')} "
+        f"{row['seconds']}s thermal {t0}->{row['thermal_end']}")
+
+
+def summary():
+    rows = [json.loads(l) for l in open(os.path.join(OUT, "results.jsonl"))]
+    cards = [r for r in rows if "card" in r]
+    evals = [r for r in rows if "eval" in r]
+    models = list(dict.fromkeys(r["model"] for r in rows))
+    out = [f"# Study {os.path.basename(OUT)}", "",
+           "Cell: G/R (card checks + whole suite), seconds, lines different from the landed code.", ""]
+    out.append("| card | kind | " + " | ".join(models) + " |")
+    out.append("|---|---|" + "---|" * len(models))
+    for card in CARDS:
+        cells = []
+        for m in models:
+            r = next((x for x in cards if x["card"] == card and x["model"] == m), None)
+            if not r:
+                cells.append("-")
+                continue
+            g = "G" if r["passed"] and r["suite_ok"] else "R"
+            extra = " fence" if r["fence_in_file"] else ""
+            extra += " timeout" if r.get("timed_out") else ""
+            extra += " server-died" if r.get("server_died") else ""
+            cells.append(f"{g} {r['seconds']}s d={r['diff_from_landed']}{extra}")
+        out.append(f"| {card} | {CARDS[card][1]} | " + " | ".join(cells) + " |")
+    out += ["", "| model | green | traps green | controls green | median s | identical to landed |",
+            "|---|---|---|---|---|---|"]
+    for m in models:
+        rs = [r for r in cards if r["model"] == m]
+        if not rs:
+            continue
+        ok = [r for r in rs if r["passed"] and r["suite_ok"]]
+        secs = sorted(r["seconds"] for r in rs)
+        out.append(f"| {m} | {len(ok)}/{len(rs)} | "
+                   f"{sum(1 for r in ok if r['kind'] == 'trap')}/{sum(1 for r in rs if r['kind'] == 'trap')} | "
+                   f"{sum(1 for r in ok if r['kind'] == 'control')}/{sum(1 for r in rs if r['kind'] == 'control')} | "
+                   f"{secs[len(secs) // 2]} | {sum(1 for r in rs if r['identical_to_landed'])} |")
+    if evals:
+        out += ["", "| eval | model | passed | hidden | seconds |", "|---|---|---|---|---|"]
+        for r in evals:
+            out.append(f"| {r['eval']} | {r['model']} | {r['passed']} | {r.get('hidden', '?')} | {r['seconds']} |")
+    with open(os.path.join(OUT, "summary.md"), "w") as f:
+        f.write("\n".join(out) + "\n")
+    print("\n".join(out))
+
+
+def main():
+    global OUT
+    OUT = os.path.join(LAB, "runs", "study-" + datetime.now().strftime("%Y%m%d-%H%M"))
+    os.makedirs(OUT)
+    latest = os.path.join(LAB, "runs", "study-latest")
+    if os.path.islink(latest):
+        os.remove(latest)
+    os.symlink(OUT, latest)
+    caf = None if DRY else subprocess.Popen(["caffeinate", "-dimsu", "-w", str(os.getpid())])
+    log(f"study start: models={MODELS} cards={list(CARDS)} evals for {EVAL_MODELS} "
+        f"timeout={TIMEOUT}s dry={DRY}")
+    code, out = sh(["git", "status", "--porcelain", "--untracked-files=no"], cwd=REPO)
+    if out:
+        log(f"{REPO} has uncommitted changes, worktrees are unaffected but check it")
+    for model in MODELS:
+        if not DRY and not serve(model):
+            continue
+        log(f"serving {model}")
+        for card in CARDS:
+            try:
+                run_card(card, model)
+            except Exception as e:  # one broken run must not stop the night
+                log(f"{card} {model}: error {e!r}")
+                sh(["git", "worktree", "prune"], cwd=REPO)
+        if model in EVAL_MODELS:
+            for name in EVALS:
+                for i in range(1, EVAL_REPEAT + 1):
+                    run_eval(name, model, i)
+    if not DRY:
+        stop_all()
+    sh(["git", "worktree", "prune"], cwd=REPO)
+    summary()
+    log("study end")
+    if caf:
+        caf.terminate()
+
+
+if __name__ == "__main__":
+    main()

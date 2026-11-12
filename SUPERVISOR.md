@@ -3,15 +3,17 @@
 For the frontier model (Claude Code, Codex, ChatGPT) or the human who drives llm-dev.
 `AGENTS.md` is for the local model that writes the code; this file is for whoever writes the
 cards, launches the runs and reviews them.
+Read `CONTEXT.md` first: where things stand, why the models changed, what is still open.
 
 ## Who does what
 
 | Step | Who | Why |
 |---|---|---|
 | Understand the problem, design, split it into cards | supervisor | quality matters most here and it costs few tokens |
-| Write the code of a card | gpt-oss-120b on `llama-server`, Aider | passed every `durations` and `cron` eval, 30-90 s, local, free |
-| Small mechanical card, speed first | Qwen3-Coder-Next on MLX 6-bit, Aider | about 14 s, but weaker on harder cards |
-| Open-ended card that needs test-fix loops | OpenCode on `llama-server` | slower (about 2 min) but fixes its own failures |
+| Write the code of a card | Qwen3.8 27B on MLX (`qwen38-mlx`), Aider | 10/10 real cards green, copies dictated code faithfully, about 5 min per card (`docs/STUDY-2026-11.md`) |
+| One small `diff` card, speed first | Qwen3-Coder-Next on MLX 6-bit, Aider | about 2 min, but fences new files and can kill its server on a long history |
+| Card that is not dictated, needs reasoning | gpt-oss-120b on `llama-server`, Aider | passed every trap card, but rewrites rather than copies |
+| Open-ended card that needs test-fix loops | OpenCode on `llama-server` (gpt-oss) | slower but fixes its own failures |
 | Review the diff, commit | supervisor | reading a diff is cheap |
 
 Do not put reasoning in the local model: a dense model that thinks runs at about 14 tokens/s on
@@ -26,8 +28,8 @@ the local model pays off on mechanical work (tests, CLI wiring, parsing, boilerp
    shows up as a stray file.
 2. Copy it to `cards/NNN-name.md`, `git add` it, start the model and run it:
 
-        bin/llm serve gpt-oss-120b-gguf
-        bin/llm run cards/NNN-name.md --model gpt-oss-120b-gguf --timeout 1800
+        bin/llm serve qwen38-mlx
+        bin/llm run cards/NNN-name.md --model qwen38-mlx --timeout 1800
 
    For an agent add `--harness opencode` (or `qwen`) with a `llama-server` model.
    For another repo pass `--repo PATH` and run from inside it; work in a clone under `~/code/`.
@@ -78,11 +80,14 @@ the local model pays off on mechanical work (tests, CLI wiring, parsing, boilerp
 
 Measured in November 2026 (see the README for the numbers):
 
-- `gpt-oss-120b-gguf`: working model with Aider (MoE, about 5B active parameters, 37 tokens/s).
-  Context is 64k: a single file above about 50k tokens needs a variant with `-c 131072`.
-- `qwen-coder-next-mlx6`: fast fallback; `qwen-coder-next-mlx` the same in 4-bit.
-- `qwen-coder-next-gguf` (`llama-server`): for agents. `mlx_lm.server` cannot parse Qwen3-Coder
-  tool calls, so agents stop at their first step on MLX.
+- `qwen38-mlx`: working model with Aider since 12 Nov (27B dense, MLX 4-bit, 15 GB, thinking off).
+  Measured on 10 real cards with `bin/study`: `docs/STUDY-2026-11.md`.
+- `qwen-coder-next-mlx6`: fast fallback for one small `diff` card.
+- `gpt-oss-120b-gguf` / `-128k`: cards that are not dictated (MoE, about 5B active parameters,
+  37 tokens/s), and the model for agents. Context 64k / 128k.
+- Agents need `llama-server`: `mlx_lm.server` cannot parse Qwen3-Coder tool calls, so agents stop
+  at their first step on MLX. The Qwen3-Coder-Next GGUF was deleted on 12 Nov (`bin/llm pull
+  qwen-coder-next-gguf` to get it back).
 - The engine matters as much as the model: models with a reply format of their own (gpt-oss
   harmony) or with reasoning go on `llama-server`; `mlx_lm.server` breaks them.
 - Ollama: slowest on real cards.
@@ -91,6 +96,9 @@ Measured in November 2026 (see the README for the numbers):
 ## Known traps
 
 - `mlx_lm.server` crashes on runaway replies of about 15k tokens: MLX entries cap at 8192.
+- `mlx_lm.server` does not enforce `ctx` and Aider does not know an MLX model's window: on a
+  card whose history grows, Qwen3-Coder-Next 6-bit dies of a Metal out-of-memory and answers 404
+  to every later card ("Empty response" in Aider). Restart the server before the next card.
 - A reasoning model on MLX can spend the whole cap thinking and return an empty reply: turn
   thinking off (`--chat-template-args '{"enable_thinking":false}'`).
 - Heat: under load the Mac reaches thermal pressure "heavy" and the GPU drops from about 1350 to

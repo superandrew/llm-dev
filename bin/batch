@@ -5,14 +5,14 @@
 #   bin/batch 027 028            cards from $SRC, run in $REPO
 #
 # Env: REPO (clone, default ~/code/studiopilot-local), SRC (folder with the cards,
-# default ~/code/studiopilot/docs/tasks), MODEL (default gpt-oss-120b-gguf-128k),
+# default ~/code/studiopilot/docs/tasks), MODEL (default qwen38-mlx, see docs/STUDY-2026-11.md),
 # OUT (logs and patches, default runs/batch), KEEP_SERVER=1 to leave the model running.
 # Then review every diff (green can be fake, see SUPERVISOR.md) and fetch the clone
 # into the real repo as a branch.
 LAB=${0:A:h:h}
 REPO=${REPO:-$HOME/code/studiopilot-local}
 SRC=${SRC:-$HOME/code/studiopilot/docs/tasks}
-MODEL=${MODEL:-gpt-oss-120b-gguf-128k}
+MODEL=${MODEL:-qwen38-mlx}
 OUT=${OUT:-$LAB/runs/batch}
 [ $# -gt 0 ] || { sed -n 2,12p "$0"; exit 2; }
 mkdir -p "$OUT" "$REPO/docs/tasks/local"

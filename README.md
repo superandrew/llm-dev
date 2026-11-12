@@ -2,16 +2,17 @@
 
 Deterministic tooling to serve, benchmark and drive local LLMs on a Mac
 (Ollama, llama.cpp `llama-server`, MLX `mlx_lm.server`). The code is written by a local model
-(Aider + gpt-oss-120b) from the cards in `cards/`, reviewed by a supervisor (Claude or Codex, see
+(Aider + Qwen3.8 27B on MLX) from the cards in `cards/`, reviewed by a supervisor (Claude or Codex, see
 `SUPERVISOR.md`), committed by Andrew.
 Python >= 3.11, standard library only.
+Start from `CONTEXT.md` for the state of the work and the open questions.
 
 ## Quick start
 
     bin/llm list
-    bin/llm serve gpt-oss-120b-gguf
-    bin/llm run cards/<card>.md --model gpt-oss-120b-gguf
-    bin/llm stop gpt-oss-120b-gguf
+    bin/llm serve qwen38-mlx
+    bin/llm run cards/<card>.md --model qwen38-mlx
+    bin/llm stop qwen38-mlx
 
 ## Commands
 
@@ -33,12 +34,19 @@ Python >= 3.11, standard library only.
 | `tui` | terminal lab |
 
 `bin/batch CARD...` runs cards of another repo in a clone, one by one (see `SUPERVISOR.md`).
+`bin/study` replays real cards with several models and compares them (see `docs/STUDY-2026-11.md`).
 
 ## Models
 
-- Working model: `gpt-oss-120b-gguf` (gpt-oss-120b, MXFP4 as released, 63 GB, `llama-server`).
-- Fast fallback for small cards: `qwen-coder-next-mlx6` (Qwen3-Coder-Next 80B, MLX 6-bit, 60 GB);
-  `qwen-coder-next-mlx` is the same in 4-bit (42 GB, about 10% faster decode).
+- Working model since 12 Nov 2026: `qwen38-mlx` (Qwen3.8 27B dense, MLX 4-bit, 15 GB, thinking
+  off with `--chat-template-args '{"enable_thinking":false}'`), default of `bin/batch`. On 10 real
+  StudioPilot cards it was green 10/10 (gpt-oss 8/10, Qwen3-Coder-Next 7/10), 9 identical to the
+  code that landed, about 5 min per card: `docs/STUDY-2026-11.md`.
+- Fast fallback for one small `diff` card: `qwen-coder-next-mlx6` (Qwen3-Coder-Next 80B, MLX
+  6-bit, 60 GB). Cards that are not dictated: `gpt-oss-120b-gguf` (MXFP4 as released, 63 GB,
+  `llama-server`; `-128k` for a 128k context).
+- Weights kept on disk (12 Nov): only these three. The other `models.toml` entries (Qwen3-Coder-Next
+  4-bit and GGUF, gpt-oss on MLX, Qwen3.6) were deleted; `bin/llm pull` brings them back.
 - Model comparison, November 2026, Aider, 3 x `durations` and 3 x `cron`, each run started with
   the Mac at nominal thermal pressure:
 
@@ -47,6 +55,7 @@ Python >= 3.11, standard library only.
   | `gpt-oss-120b-gguf` | 3/3, 65-66/66 hidden, ~30 s | 3/3, 75-86/89, ~85 s, one round |
   | `qwen-coder-next-mlx6` | 3/3, 65/66, ~16 s | 1/3, 77-78/89, up to 437 s |
   | `qwen36-mlx6-nothink` (Qwen3.6 35B A3B) | 3/3, 60-64/66, ~40 s | 2/3, 69-72/89, one endless loop |
+  | `qwen38-mlx` (Qwen3.8 27B dense, 12 Nov) | 3/3, 65/66, ~31-43 s | 3/3, 69-82/89, 448-687 s |
   | Nanbeige4.3 33B (dense, removed) | 0/2, 11 tokens/s | 0/3 |
 
   On card 011 gpt-oss wrote code that passes the real 11 tests in 2 replays of 3 (Qwen 6-bit:
@@ -55,8 +64,6 @@ Python >= 3.11, standard library only.
 - gpt-oss-120b on `mlx_lm.server` fails: the harmony tags (`<|channel|>final<|message|>`) end up
   in the reply and Aider takes them for a file name. Qwen3.6 with thinking on returns an empty
   reply: the reasoning fills the 8192-token cap and Aider ignores the `reasoning` field.
-- Reserve: `qwen38-mlx` (Qwen3.8 27B, MLX 4-bit, 15 GB), thinking off with
-  `--chat-template-args '{"enable_thinking":false}'`.
 - Engine comparison, November 2026, same Qwen3-Coder-Next, `durations` eval x5 and card 011 x2:
   MLX 6-bit passed 5/5 in 12-16 s at the first round and card 011 with 11/11 and 10/11 hidden
   tests in 6-9 min. llama.cpp `llama-server` reads prompts 50% faster and loads in 0.5 s, but
@@ -68,6 +75,9 @@ Python >= 3.11, standard library only.
   109 s (OpenCode) and 163 s (Qwen Code) median, against 14 s for Aider on MLX.
 - `mlx_lm.server` answers with at most 512 tokens unless the model has `--max-tokens` in `args`;
   long runaway replies crash it (`metal::malloc Resource limit`), so the MLX models cap at 8192.
+- `mlx_lm.server` does not enforce `ctx` and Aider does not know the window of an MLX model: a
+  card whose history grows (~160k tokens) kills the 60 GB Qwen with a Metal out-of-memory. The
+  server stays up answering 404 ("Empty response" in Aider) until it is restarted.
 
 ## How a run is judged
 
