@@ -187,6 +187,7 @@ class TestAiderCommand(unittest.TestCase):
         # Verify the test command is prefixed with the CPU limit
         test_cmd_index = cmd.index("--test-cmd") + 1
         self.assertTrue(cmd[test_cmd_index].startswith("ulimit -t 120; "))
+        self.assertIn('; tail -n 120 "$out"; ', cmd[test_cmd_index])
         self.assertIn("--auto-test", cmd)
         self.assertIn("--message", cmd)
 
@@ -307,6 +308,23 @@ class TestRunChecks(unittest.TestCase):
     def test_limited(self):
         from llmdev.runner import limited
         self.assertEqual(limited("true"), "ulimit -t 120; true")
+
+    def test_tail_output_keeps_last_lines_and_status(self):
+        import subprocess
+        from llmdev.runner import tail_output
+        cmd = tail_output("seq 1 300; exit 3", lines=5)
+        done = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 3)
+        self.assertEqual(done.stdout.split(), ["296", "297", "298", "299", "300"])
+
+    def test_tail_output_success_and_stderr(self):
+        import subprocess
+        from llmdev.runner import tail_output
+        cmd = tail_output("echo out; echo err >&2 && true")
+        done = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(done.stdout.split(), ["out", "err"])
+        self.assertEqual(done.stderr, "")
 
     def test_run_checks_passes_limits(self):
         recorded = {}

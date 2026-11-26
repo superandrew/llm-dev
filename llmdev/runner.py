@@ -15,6 +15,22 @@ def limited(cmd: str) -> str:
     return f"ulimit -t {CHECK_CPU_S}; {cmd}"
 
 
+TEST_TAIL_LINES = 120
+
+
+def tail_output(cmd: str, lines: int = TEST_TAIL_LINES) -> str:
+    """Run a shell command, keep its exit status, print only its last lines.
+
+    Aider puts the whole output of a failing --test-cmd in the chat, at every
+    round: `unittest discover -v` prints one line per test plus every
+    traceback, so a red card's context grew to ~160k tokens and killed
+    mlx_lm.server (Metal out of memory). The failures and the summary are at
+    the end of the output, so the tail is what the model needs.
+    """
+    return ('out=$(mktemp); ( ' + cmd + ' ) > "$out" 2>&1; rc=$?; '
+            f'tail -n {lines} "$out"; rm -f "$out"; exit $rc')
+
+
 BASE_FLAGS = [
     "--no-auto-commits",
     "--no-gitignore",
@@ -157,7 +173,7 @@ def aider_command(
     for r in card.read:
         cmd.extend(["--read", r])
 
-    cmd.extend(["--test-cmd", limited(" && ".join(card.checks))])
+    cmd.extend(["--test-cmd", limited(tail_output(" && ".join(card.checks)))])
     cmd.extend(["--auto-test"])
 
     if message is None:
