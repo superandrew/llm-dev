@@ -1,0 +1,53 @@
+# Obiettivi e piano mostrati dalla sala di controllo (bin/dashboard).
+# Corto e scritto a mano: Claude lo aggiorna con Andrew quando una fase si muove.
+# status: done | active | next | later | blocked; per i compiti di Andrew anche "check" (da confermare).
+
+[[goal]]
+id = "cost"
+title = "Il modo più economico per arrivare a una patch approvata"
+why = "Codice corretto nel minor tempo e con meno token, contando preparazione, run falliti e revisione."
+doc = "docs/EXPERIMENT-DELEGATION.md"
+phases = [
+  { name = "Studio dei modelli su 10 card reali", status = "done", note = "qwen38-mlx 10/10, default di bin/batch" },
+  { name = "Esperimento: conviene delegare?", status = "active", note = "4 card, modifica diretta contro spec breve" },
+  { name = "Modelli più veloci per il worker", status = "next", note = "solo se delegare conviene: MoE con 3B attivi, Laguna XS 2.1" },
+  { name = "Harness: Codex o OpenCode contro Aider", status = "later", note = "solo se vincono le spec brevi" },
+  { name = "Default e regole delle card aggiornati", status = "later" },
+]
+
+[[goal]]
+id = "live"
+title = "StudioPilot mixa mentre la canzone suona"
+why = "La canzone gira in loop, StudioPilot ascolta sempre, fa le mosse piccole e dice ad Andrew il resto."
+doc = "~/code/studiopilot/docs/tasks/LIVE-PLAN.md"
+phases = [
+  { name = "Fase 0, fondamenta (Remote Script diviso)", status = "done" },
+  { name = "Fase 1, ascolto continuo", status = "done", note = "live_listen, mix_now, wait_pass" },
+  { name = "Fase 2, meter ovunque", status = "done", note = "place_meters, audible" },
+  { name = "Fase 3, loudness sul master", status = "next", note = "serve Andrew in Max (30 min)" },
+  { name = "Fase 4, dai numeri ai consigli", status = "active", note = "mix_advice, ruoli, chiavi dei finding" },
+  { name = "Fase 5, mixare mentre suona", status = "active", note = "judge_move, diario, sidechain" },
+  { name = "Fase 6, la sessione di mix", status = "later" },
+]
+
+# Cose che può fare solo Andrew, fuori dai flussi. "check" = scritte in LIVE-PLAN il 10 novembre,
+# non confermate da allora.
+[[andrew]]
+goal = "live"
+task = "P1: clic vicino alla battuta 46 e ascolto di una partenza (2 min)"
+status = "check"
+
+[[andrew]]
+goal = "live"
+task = "Rispondere alle due domande sulla loudness della card 047"
+status = "check"
+
+[[andrew]]
+goal = "live"
+task = "Max: aprire e salvare la patch di loudness (30 min, una volta)"
+status = "check"
+
+[[andrew]]
+goal = "live"
+task = "P5: un'ora di taratura a orecchio, dove si capisce se i consigli valgono"
+status = "check"

@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Serve the Factory Work dashboard using an existing Factory checkout."""
+import argparse
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(root))
+from llmdev.factory_web import serve
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--port", type=int, default=8766)
+parser.add_argument("--factory-cli", type=Path,
+                    default=root / "bin/llm-dev" if (root / "bin/llm-dev").is_file()
+                    else root.parent / "llm-dev-step1/bin/llm-dev")
+args = parser.parse_args()
+serve(args.factory_cli.resolve(), args.port)
