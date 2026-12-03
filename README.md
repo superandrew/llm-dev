@@ -1,24 +1,26 @@
 # llm-dev
 
 Deterministic tooling to serve, benchmark and drive local LLMs on a Mac
-(Ollama, llama.cpp `llama-server`, MLX `mlx_lm.server`). The code is written by a local model
-(Aider + Qwen3.8 27B on MLX) from the cards in `cards/`, reviewed by a supervisor (Claude or Codex, see
-`SUPERVISOR.md`), committed by Andrew.
+(Ollama, llama.cpp `llama-server`, MLX `mlx_lm.server`, splash `splash serve`). The code is written
+by a local model (Aider + the model of the role `card`) from the cards in `cards/`, reviewed by a
+supervisor (Claude or Codex, see `SUPERVISOR.md`), committed by Andrew.
 Python >= 3.11, standard library only.
-Start from `CONTEXT.md` for the state of the work and the open questions.
+Start from `CONTEXT.md` for the state of the work and the open questions, and `docs/ROUTING.md`
+for which model does which job.
 
 ## Quick start
 
-    bin/llm list
-    bin/llm serve qwen38-mlx
-    bin/llm run cards/<card>.md --model qwen38-mlx
-    bin/llm stop qwen38-mlx
+    bin/llm list                      # models, then the roles
+    bin/llm serve card                # a role or a model name
+    bin/llm run cards/<card>.md --model card
+    bin/llm stop card
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `list` | models in `models.toml` |
+| `list` | models and roles in `models.toml` |
+| `which NAME` | the model a role (or a model name) resolves to |
 | `serve NAME` | start a model server |
 | `stop NAME` | stop a model server |
 | `status [NAME]` | check a model server status |
@@ -39,10 +41,17 @@ Start from `CONTEXT.md` for the state of the work and the open questions.
 
 ## Models
 
-- Working model since 12 Nov 2026: `qwen38-mlx` (Qwen3.8 27B dense, MLX 4-bit, 15 GB, thinking
-  off with `--chat-template-args '{"enable_thinking":false}'`), default of `bin/batch`. On 10 real
+- Roles and why: `docs/ROUTING.md`. Role `card` since 3 Dec 2026: `qwen38-splash`, the same
+  Qwen3.8 27B MLX 4-bit weights served by splash (`brew install incoai/tap/splash`; DFlash2
+  speculative decoding, own Metal kernels, part of the FFN on the Neural Engine). On the 10 study
+  cards: 10/10 green, 9 identical to landed, median 84 s per card, 26.6 min in all.
+- `qwen38-mlx` (same weights on `mlx_lm.server`, thinking off with
+  `--chat-template-args '{"enable_thinking":false}'`) is the fallback. On 10 real
   StudioPilot cards it was green 10/10 (gpt-oss 8/10, Qwen3-Coder-Next 7/10), 9 identical to the
   code that landed, about 5 min per card: `docs/STUDY-2026-11.md`.
+- Splash backend: `model` is the id splash serves (`--model`), not a path: it answers 404 to any
+  other id. A local weights folder goes in `args` after `--model-dir` (`~` expanded). The draft
+  is downloaded by splash on first start into the Hugging Face cache.
 - Fast fallback for one small `diff` card: `qwen-coder-next-mlx6` (Qwen3-Coder-Next 80B, MLX
   6-bit, 60 GB). Cards that are not dictated: `gpt-oss-120b-gguf` (MXFP4 as released, 63 GB,
   `llama-server`; `-128k` for a 128k context).

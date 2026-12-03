@@ -10,14 +10,15 @@ Read `CONTEXT.md` first: where things stand, why the models changed, what is sti
 | Step | Who | Why |
 |---|---|---|
 | Understand the problem, design, split it into cards | supervisor | quality matters most here and it costs few tokens |
-| Write the code of a card | Qwen3.8 27B on MLX (`qwen38-mlx`), Aider | 10/10 real cards green, copies dictated code faithfully, about 5 min per card (`docs/STUDY-2026-11.md`) |
+| Write the code of a card | role `card`: Qwen3.8 27B on splash (`qwen38-splash`), Aider | 10/10 real cards green, copies dictated code faithfully, median 84 s per card (`docs/ROUTING.md`) |
 | One small `diff` card, speed first | Qwen3-Coder-Next on MLX 6-bit, Aider | about 2 min, but fences new files and can kill its server on a long history |
 | Card that is not dictated, needs reasoning | gpt-oss-120b on `llama-server`, Aider | passed every trap card, but rewrites rather than copies |
 | Open-ended card that needs test-fix loops | OpenCode on `llama-server` (gpt-oss) | slower but fixes its own failures |
 | Review the diff, commit | supervisor | reading a diff is cheap |
 
 Do not put reasoning in the local model: a dense model that thinks runs at about 14 tokens/s on
-this Mac, so one answer takes minutes. Reason once, in the card.
+`mlx_lm.server`, so one answer takes minutes. Reason once, in the card. (On splash the same model
+decodes at 40-80 tokens/s: reasoning on is an open test in `docs/ROUTING.md`.)
 
 Write the code yourself when the card would have to dictate every line, or the logic is subtle:
 the local model pays off on mechanical work (tests, CLI wiring, parsing, boilerplate).
@@ -28,8 +29,8 @@ the local model pays off on mechanical work (tests, CLI wiring, parsing, boilerp
    shows up as a stray file.
 2. Copy it to `cards/NNN-name.md`, `git add` it, start the model and run it:
 
-        bin/llm serve qwen38-mlx
-        bin/llm run cards/NNN-name.md --model qwen38-mlx --timeout 1800
+        bin/llm serve card
+        bin/llm run cards/NNN-name.md --model card --timeout 1800
 
    For an agent add `--harness opencode` (or `qwen`) with a `llama-server` model.
    For another repo pass `--repo PATH` and run from inside it; work in a clone under `~/code/`.
@@ -80,8 +81,11 @@ the local model pays off on mechanical work (tests, CLI wiring, parsing, boilerp
 
 Measured in November 2026 (see the README for the numbers):
 
-- `qwen38-mlx`: working model with Aider since 12 Nov (27B dense, MLX 4-bit, 15 GB, thinking off).
-  Measured on 10 real cards with `bin/study`: `docs/STUDY-2026-11.md`.
+- Which model does which job is the `[roles]` table of `models.toml`; why, and the log of every
+  change, is `docs/ROUTING.md`. Promote a model only through the procedure written there.
+- `qwen38-splash` (role `card` since 3 Dec): the qwen38 weights on splash, 2.5x faster per card.
+- `qwen38-mlx`: the same weights on `mlx_lm.server`, fallback (27B dense, MLX 4-bit, 15 GB,
+  thinking off). Measured on 10 real cards with `bin/study`: `docs/STUDY-2026-11.md`.
 - `qwen-coder-next-mlx6`: fast fallback for one small `diff` card.
 - `gpt-oss-120b-gguf` / `-128k`: cards that are not dictated (MoE, about 5B active parameters,
   37 tokens/s), and the model for agents. Context 64k / 128k.

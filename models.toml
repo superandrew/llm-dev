@@ -4,7 +4,7 @@ host = "127.0.0.1"
 
 # Which model does which job. Change a role only after bin/study confirms it (docs/ROUTING.md).
 [roles]
-card = "qwen38-mlx"
+card = "qwen38-splash"
 card-small = "qwen-coder-next-mlx6"
 reasoning = "gpt-oss-120b-gguf-128k"
 agent = "gpt-oss-120b-gguf-128k"

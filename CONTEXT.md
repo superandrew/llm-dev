@@ -1,4 +1,4 @@
-# Context: local inference for StudioPilot
+# Context: llm-dev, the local-model engine for StudioPilot and the other projects
 
 Read this first. It tells any LLM (Claude, Codex, a local model acting as supervisor)
 where things stand, why, and what is still open. Written 2026-11-11 from the repos,
@@ -100,7 +100,29 @@ speculative decoding (ngram) and big batches gave nothing; Ollama slowest, timed
     bin/llm eval cron --model <name>                   # compare a model
     bin/llm fit <name>                                 # before downloading
 
-`bin/batch` default model is `qwen38-mlx` since 12 Nov (`docs/STUDY-2026-11.md`).
+`bin/batch` default is the role `card` (`bin/llm which card`); roles and their log are in
+`docs/ROUTING.md`.
+
+## State (2026-12-03)
+
+- llm-dev is Andrew's main project: the engine with which local models build StudioPilot and
+  the song videos (Cold Peace 27-28 Nov, Chance 29-30 Nov, both with `qwen38-mlx`). It is a
+  study and an executor: what the study confirms is promoted to production through
+  `docs/ROUTING.md`.
+- **Splash** (incoai, 1.7.5, `brew install incoai/tap/splash`) is a fourth backend (card 023).
+  On the same Qwen3.8 27B MLX 4-bit weights: decode 82 against 16 tokens/s on code, prefill
+  ~2x. Study `runs/study-20261203-1604`: 10/10 green, 9 identical to landed, median 84 s per
+  card against 326 s, 26.6 min for the 10 cards against 67. **Role `card` is `qwen38-splash`
+  since 3 Dec.** `qwen38-mlx` stays as fallback.
+- **Roles** (card 024): `[roles]` in `models.toml`, every command takes a role
+  (`bin/llm serve card`), `bin/batch` defaults to `card`. Card 024 was written by
+  `qwen38-splash` in 2 min.
+- **Delegation experiment** (080-083, `bin/experiment report`): all measured. Pair M: writing
+  directly (D) cost less cloud input than spec + worker (S/D = 1.36); pair P unknown (review
+  minutes not recorded). The worker then was `qwen38-mlx` (11-28 min per card). A signal, not
+  a change of default.
+- Video projects still name `MODEL=qwen38-mlx` (song-video skill `references/cards.md`,
+  `cold-peace-visual/run-notte.sh`): to switch to `MODEL=card`.
 
 ## State (2026-11-12)
 
@@ -123,24 +145,27 @@ speculative decoding (ngram) and big batches gave nothing; Ollama slowest, timed
 
 ## Open questions for the best setup
 
-0. **Does delegating pay at all?** Dictated cards make the supervisor write the patch and
-   the worker copy it. Experiment set up on 12 Nov, not started:
-   `docs/EXPERIMENT-DELEGATION.md`, driven by `bin/experiment` (run it to see the next step).
-   Its result decides whether the questions below (models, harness) matter.
+The weekly mandate: find faster tools, then spend the speed on quality (reasoning on, bigger
+weights). The concrete next tests, with their criteria, are under "Open tests" in
+`docs/ROUTING.md`.
+
+0. **Does delegating pay at all?** Measured (see State, 3 Dec): one pair says no on cloud
+   tokens, one is unknown. With splash the worker is 2.5x faster, so the S workflow (spec +
+   worker) should be measured again before deciding.
 
 1. **Cap the context on MLX.** Aider does not know the window of an `openai/<path>` model and
    `mlx_lm.server` does not enforce `ctx`: a card whose history grows kills the server
    (Qwen 064, three runs out of three). Pass `max_input_tokens` to Aider (model metadata
    file) and/or `--max-chat-history-tokens`; maybe `--kv-bits 8` on the 60 GB model. A card
    for llm-dev.
-2. **Confirm qwen38 in real batches.** The study is one run per cell. Watch the next
-   batches (080+) with the default and record time and reds; rerun the study x2 before
-   comparing it with a new model.
+2. **Confirm qwen38-splash in real batches.** The study is one run per cell. Watch the next
+   batches with the role `card` and record time and reds.
 3. **Card shape vs model**: still true that cheap checks matter. Fence grep for new files and
    a test-count check caught every format red and every missing or duplicated test.
 4. **Heat**: long runs end at pressure 2 whatever the model (9 of 13 runs over 5 min); cool
    start before each card costs ~10% of the time. Keep cards short; record thermal state
    per run (`bin/study` does, `bin/batch` does not yet).
 5. **New candidates** (not downloaded, ask first): Qwen3.8-Flash-Next 125B A6B (fits 96 GB
-   only with its n-gram table on SSD or at IQ1), a 43B coding slice of it, Ripple-65B
-   dense. Try them with `bin/study` on the same 10 cards.
+   only with its n-gram table on SSD or at IQ1; splash serves a Q2_0 of it), a 43B coding
+   slice of it, Ripple-65B dense, Ornith-1.5-122B (splash). Try them with `bin/study` on the
+   same 10 cards.
