@@ -15,8 +15,8 @@ production by changing one line of `[roles]`.
 | `card` | a card with dictated code: StudioPilot, video scenes, llm-dev itself | `qwen38-splash` | splash 1.7.5, Qwen3.8 27B dense MLX 4-bit (15 GB) + DFlash2 draft (3.9 GB) | study 3 Dec: 10/10 green, 9 identical to landed, 26.6 min for 10 cards |
 | `scene` | a video scene (three.js/GLSL) from a dictated card, song-video skill | `qwen38-splash` | as `card` | inferred from `card` (same kind of dictated card); Cold Peace and Chance were written by `qwen38-mlx`, 46 commits. Confirm on the next video batch |
 | `card-small` | one small `diff` card while Andrew waits | `qwen-coder-next-mlx6` | `mlx_lm.server`, Qwen3-Coder-Next 80B MoE MLX 6-bit (60 GB) | study 12 Nov: fastest on small diffs, OOM on long histories. Probably beaten by `card` now: to measure |
-| `reasoning` | a card that is not dictated, needs design | `gpt-oss-120b-gguf-128k` | `llama-server`, gpt-oss-120b MXFP4 GGUF (63 GB) | study 12 Nov: traps 5/5, controls 3/5, rewrites instead of copying |
-| `agent` | OpenCode / Qwen Code with tool calls | `gpt-oss-120b-gguf-128k` | `llama-server` | `mlx_lm.server` cannot parse agent tool calls. Splash not tried with an agent yet |
+| `reasoning` | a card that is not dictated, needs design | `qwen38-splash-think` | splash, the `card` weights with reasoning on | `cron` x3 on 3 Dec: 3/3, hidden 89/84/89 (gpt-oss 75-86), 307-339 s (gpt-oss ~85 s); promoted by Andrew trading ~4 min per card for quality |
+| `agent` | OpenCode / Qwen Code with tool calls | `gpt-oss-120b-gguf-128k` | `llama-server`, gpt-oss-120b MXFP4 GGUF (63 GB) | `mlx_lm.server` cannot parse agent tool calls. Splash not tried with an agent yet |
 | (none) | judging images | none | | a local model as "eye" failed (Chance, Nov) |
 
 llm-dev is a black box for the projects that use it. They say only what kind of job they run
@@ -42,6 +42,7 @@ weights: those live only in `models.toml` and here. `MODEL=name` is for studies 
 |---|---|---|---|
 | 12 Nov 2026 | card | `qwen-coder-next-mlx6` -> `qwen38-mlx` | study: 10/10 against 7/10, 67 min for 10 cards (`docs/STUDY-2026-11.md`) |
 | 3 Dec 2026 | card | `qwen38-mlx` -> `qwen38-splash` | same weights, new engine. bench: decode 82 against 16 tok/s on code, prefill 2x; study `runs/study-20261203-1604`: 10/10, 9 identical, median 84 s against 326 s, 26.6 against 67 min |
+| 3 Dec 2026 | reasoning | `gpt-oss-120b-gguf-128k` -> `qwen38-splash-think` | `cron` x3: hidden 89/84/89 against 75-86; 320 s median against ~85 s, 20 s over the 300 s criterion; Andrew chose quality |
 | 3 Dec 2026 | scene | new role -> `qwen38-splash` | split from `card` so video scenes can move on their own; same evidence as `card` |
 
 ## Open tests (the weekly mandate: faster tools, then bigger weights)
@@ -55,7 +56,7 @@ A faster engine is spent on quality: reasoning on, or bigger weights.
    **Result 3 Dec** (`qwen38-splash-think`, runs `20261203-175504/180211/180952-cron`): 3/3,
    hidden 89, 84, 89 (the best ever on `cron`; gpt-oss 75-86), one round each, 307-339 s
    (median 320; gpt-oss 79-96 s). Quality criterion passed, time criterion missed by 20 s.
-   Not promoted: Andrew decides whether 4 more minutes per hard card buy the extra tests.
+   Promoted by Andrew on 3 Dec despite the time.
    Next try: `--reasoning-effort low`/`medium` to cut the time.
 2. **Splash with an agent.** OpenCode on `qwen38-splash`, `durations` eval x3. Criterion: 3/3 and
    median under the 109 s of OpenCode on `llama-server`. If it passes, `agent` moves too.

@@ -7,7 +7,7 @@ host = "127.0.0.1"
 card = "qwen38-splash"
 scene = "qwen38-splash"  # a video scene (three.js/GLSL) from a dictated card
 card-small = "qwen-coder-next-mlx6"
-reasoning = "gpt-oss-120b-gguf-128k"
+reasoning = "qwen38-splash-think"
 agent = "gpt-oss-120b-gguf-128k"
 
 [models.qwen-coder-next]
@@ -121,7 +121,7 @@ ctx = 65536
 port = 8093
 args = ["--model-dir", "~/models/mlx/Qwen3.8-27B-MLX-4bit", "--language-only", "--reasoning-effort", "none", "--idle-release", "off", "--no-webui"]
 
-# Study (docs/ROUTING.md, open test 1): the same weights with reasoning on, for the role reasoning.
+# The qwen38 weights on splash with reasoning on: role reasoning since 3 Dec (docs/ROUTING.md).
 [models.qwen38-splash-think]
 backend = "splash"
 model = "local/qwen38-splash-think"
