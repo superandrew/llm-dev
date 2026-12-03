@@ -25,7 +25,9 @@ weights: those live only in `models.toml` and here. `MODEL=name` is for studies 
 
 ## How a change gets promoted
 
-1. Scout: a new engine, model or setting. Ask Andrew before installing or downloading;
+1. Scout: a new engine, model or setting. Every Friday at 21:00 the scheduled task
+   `llm-dev-scouting-settimanale` (Claude desktop app, runs while the app is open) does this and
+   writes its report in `docs/scout/YYYY-MM-DD.md`. Ask Andrew before installing or downloading;
    `bin/llm fit NAME` before a download.
 2. Measure apart, from a cool Mac: `bin/llm bench`, then the job's own test, with a criterion
    written here BEFORE the run:
