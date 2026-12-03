@@ -9,8 +9,11 @@ just before the one that landed it in main, with the card text of today.
 After the run: the card's checks (runner), the whole suite, and the distance
 of the model's files from the code that landed (lines that differ, -w).
 
-Env: MODELS, EVAL_MODELS, CARDS (space separated), TIMEOUT (s per card),
-REPO (clone), SRC (cards folder). Results: runs/study-<time>/ (results.jsonl,
+Env: OUT (results folder, must not exist; default runs/study-<time>),
+MODELS, EVAL_MODELS, CARDS (space separated), TIMEOUT (s per card),
+REPO (clone), SRC (cards folder), REPEAT (runs per card and model, default 1),
+BASE (commit to start from for a card that has not landed yet: kind "new",
+no distance from landed code). Results: runs/study-<time>/ (results.jsonl,
 summary.md, one patch per run, study.log); runs/study-latest points there.
 """
 import json
@@ -54,7 +57,9 @@ CARDS = {
     "078": ("1cd2806", "control"),
 }
 if os.environ.get("CARDS"):
-    CARDS = {c: CARDS[c] for c in os.environ["CARDS"].split()}
+    CARDS = {c: CARDS.get(c) or (None, "new") for c in os.environ["CARDS"].split()}
+BASE = os.environ.get("BASE", "")
+REPEAT = int(os.environ.get("REPEAT", "1"))
 
 DRY = "--dry" in sys.argv
 
@@ -131,13 +136,42 @@ def ref_distance(wt, ref, edits):
     return total
 
 
-def run_card(card, model):
+def meta_from_output(out, card):
+    """The meta.json of this very `llm run`, taken from what it printed, never from "the
+    latest folder" (another run of the same card may be there). {} when missing or when the
+    printed record and the folder on disk disagree."""
+    for line in reversed((out or "").splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            meta = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(meta, dict) or "run_dir" not in meta:
+            continue
+        path = os.path.join(meta["run_dir"], "meta.json")
+        try:
+            with open(path) as f:
+                on_disk = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        if meta.get("card_id") != card or on_disk.get("started") != meta.get("started"):
+            return {}
+        return meta
+    return {}
+
+
+def run_card(card, model, rep=1):
     ref, kind = CARDS[card]
     src = card_file(card)
     meta = front(src)
     edits = list(meta["edit"])
-    wt = os.path.join(OUT, f"wt-{card}-{model}")
-    code, base = sh(["git", "rev-parse", ref + "^"], cwd=REPO)
+    tag = f"{card}-{model}" + (f"-{rep}" if REPEAT > 1 else "")
+    wt = os.path.join(OUT, f"wt-{tag}")
+    if ref is None and not BASE:
+        raise SystemExit(f"{card}: not a known card, set BASE")
+    code, base = sh(["git", "rev-parse", ref + "^" if ref else BASE], cwd=REPO)
     code, out = sh(["git", "worktree", "add", "-q", "--detach", wt, base], cwd=REPO)
     if code:
         log(f"{card} {model}: worktree failed: {out}")
@@ -148,7 +182,7 @@ def run_card(card, model):
         g.write(f.read())
     os.symlink(os.path.join(REPO, ".venv"), os.path.join(wt, ".venv"))
 
-    row = {"card": card, "kind": kind, "model": model, "base": base[:7], "ref": ref,
+    row = {"card": card, "kind": kind, "model": model, "repeat": rep, "base": base[:7], "ref": ref,
            "edit_format": meta.get("edit_format"), "edits": edits}
     waited = time.time()
     row["cool_start"] = cool()
@@ -166,15 +200,9 @@ def run_card(card, model):
     row["seconds"] = round(time.time() - start)
     row["thermal_end"] = thermal()
 
-    run_meta = {}
-    if not DRY:
-        dirs = sorted(d for d in os.listdir(os.path.join(LAB, "runs"))
-                      if d.endswith("-" + card) and d[:8].isdigit())
-        if dirs:
-            p = os.path.join(LAB, "runs", dirs[-1], "meta.json")
-            if os.path.exists(p) and os.path.getmtime(p) >= start - 5:
-                run_meta = json.load(open(p))
-                row["run_dir"] = run_meta.get("run_dir")
+    run_meta = {} if DRY else meta_from_output(out, card)
+    row["meta"] = "ok" if run_meta else ("dry" if DRY else "unavailable")
+    row["run_dir"] = run_meta.get("run_dir")
     row["passed"] = bool(run_meta.get("passed"))
     for k in ("timed_out", "empty_files", "stray_files", "llm_errors"):
         row[k] = run_meta.get(k)
@@ -200,11 +228,13 @@ def run_card(card, model):
         os.path.exists(os.path.join(wt, e)) and
         any(l.startswith("```") for l in open(os.path.join(wt, e), errors="replace"))
         for e in edits)
-    row["diff_from_landed"] = ref_distance(wt, ref, edits)
+    row["diff_from_landed"] = ref_distance(wt, ref, edits) if ref else None
     row["identical_to_landed"] = row["diff_from_landed"] == 0
 
+    sh(["git", "add", "-N", "--"] + edits, cwd=wt)
     code, patch = sh(["git", "diff", base, "--"] + edits, cwd=wt)
-    with open(os.path.join(OUT, f"{card}-{model}.patch"), "w") as f:
+    row["patch"] = os.path.join(OUT, f"{tag}.patch")
+    with open(row["patch"], "w") as f:
         f.write(patch + "\n")
     sh(["git", "worktree", "remove", "--force", wt], cwd=REPO)
     with open(os.path.join(OUT, "results.jsonl"), "a") as f:
@@ -249,6 +279,7 @@ def summary():
     models = list(dict.fromkeys(r["model"] for r in rows))
     out = [f"# Study {os.path.basename(OUT)}", "",
            "Cell: G/R (card checks + whole suite), seconds, lines different from the landed code.", ""]
+    cards = [r for r in cards if r.get("repeat", 1) == 1]  # the table shows the first run
     out.append("| card | kind | " + " | ".join(models) + " |")
     out.append("|---|---|" + "---|" * len(models))
     for card in CARDS:
@@ -287,7 +318,10 @@ def summary():
 
 def main():
     global OUT
-    OUT = os.path.join(LAB, "runs", "study-" + datetime.now().strftime("%Y%m%d-%H%M"))
+    # OUT from the caller: a folder of its own that must not exist yet, so a caller
+    # reads only the results of this invocation (never "the latest study").
+    OUT = os.environ.get("OUT") or os.path.join(
+        LAB, "runs", "study-" + datetime.now().strftime("%Y%m%d-%H%M"))
     os.makedirs(OUT)
     latest = os.path.join(LAB, "runs", "study-latest")
     if os.path.islink(latest):
@@ -304,11 +338,12 @@ def main():
             continue
         log(f"serving {model}")
         for card in CARDS:
-            try:
-                run_card(card, model)
-            except Exception as e:  # one broken run must not stop the night
-                log(f"{card} {model}: error {e!r}")
-                sh(["git", "worktree", "prune"], cwd=REPO)
+            for rep in range(1, REPEAT + 1):
+                try:
+                    run_card(card, model, rep)
+                except Exception as e:  # one broken run must not stop the night
+                    log(f"{card} {model}: error {e!r}")
+                    sh(["git", "worktree", "prune"], cwd=REPO)
         if model in EVAL_MODELS:
             for name in EVALS:
                 for i in range(1, EVAL_REPEAT + 1):

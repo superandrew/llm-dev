@@ -123,6 +123,11 @@ speculative decoding (ngram) and big batches gave nothing; Ollama slowest, timed
 
 ## Open questions for the best setup
 
+0. **Does delegating pay at all?** Dictated cards make the supervisor write the patch and
+   the worker copy it. Experiment set up on 12 Nov, not started:
+   `docs/EXPERIMENT-DELEGATION.md`, driven by `bin/experiment` (run it to see the next step).
+   Its result decides whether the questions below (models, harness) matter.
+
 1. **Cap the context on MLX.** Aider does not know the window of an `openai/<path>` model and
    `mlx_lm.server` does not enforce `ctx`: a card whose history grows kills the server
    (Qwen 064, three runs out of three). Pass `max_input_tokens` to Aider (model metadata
