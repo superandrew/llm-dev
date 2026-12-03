@@ -52,6 +52,11 @@ A faster engine is spent on quality: reasoning on, or bigger weights.
    `--reasoning-effort none`) against `gpt-oss-120b-gguf-128k` for the `reasoning` role, on the
    `cron` eval x3. Criterion: 3/3 passed, median hidden tests >= 80/89, median time <= 300 s.
    If it passes, `reasoning` moves to splash and gpt-oss is only the agent.
+   **Result 3 Dec** (`qwen38-splash-think`, runs `20261203-175504/180211/180952-cron`): 3/3,
+   hidden 89, 84, 89 (the best ever on `cron`; gpt-oss 75-86), one round each, 307-339 s
+   (median 320; gpt-oss 79-96 s). Quality criterion passed, time criterion missed by 20 s.
+   Not promoted: Andrew decides whether 4 more minutes per hard card buy the extra tests.
+   Next try: `--reasoning-effort low`/`medium` to cut the time.
 2. **Splash with an agent.** OpenCode on `qwen38-splash`, `durations` eval x3. Criterion: 3/3 and
    median under the 109 s of OpenCode on `llama-server`. If it passes, `agent` moves too.
 3. **Bigger weights on splash** (download, ask first; `bin/llm fit` first). Candidates splash
