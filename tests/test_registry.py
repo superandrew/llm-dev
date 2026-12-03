@@ -240,6 +240,54 @@ port = 1234
         self.assertIsInstance(model, Model)
         self.assertEqual(model.name, "test")
 
+    def test_role_resolves(self):
+        toml = """
+[models.model-a]
+backend = "ollama"
+model = "a"
+ctx = 4096
+port = 1234
+
+[roles]
+card = "model-a"
+"""
+        path = self._write_toml(toml)
+        registry = load(path)
+        self.assertEqual(get(registry, "card").name, "model-a")
+        self.assertNotIn("card", registry)
+
+    def test_role_unknown_model(self):
+        toml = """
+[models.model-a]
+backend = "ollama"
+model = "a"
+ctx = 4096
+port = 1234
+
+[roles]
+card = "nope"
+"""
+        path = self._write_toml(toml)
+        with self.assertRaises(RegistryError) as cm:
+            load(path)
+        self.assertIn("roles.card: unknown model 'nope'", str(cm.exception))
+
+    def test_role_same_name_as_model(self):
+        toml = """
+[models.model-a]
+backend = "ollama"
+model = "a"
+ctx = 4096
+port = 1234
+
+[roles]
+model-a = "model-a"
+"""
+        path = self._write_toml(toml)
+        with self.assertRaises(RegistryError) as cm:
+            load(path)
+        self.assertIn("roles.model-a: a model has the same name", str(cm.exception))
+
     def test_ctx_true_rejected(self):
         toml = """
 [models.test]

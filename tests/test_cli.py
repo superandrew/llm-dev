@@ -39,6 +39,27 @@ port = 11434
             self.assertEqual(f_out.getvalue().strip(), "m1 ollama m1-model 4096 11434")
             self.assertEqual(f_err.getvalue(), "")
 
+    def test_which_role(self):
+        with open(self.tmp / "models.toml", "a") as f:
+            f.write('\n[roles]\ncard = "m1"\n')
+        with patch("llmdev.cli.ROOT", self.tmp):
+            f_out = io.StringIO()
+            with redirect_stdout(f_out):
+                ret = main(["which", "card"])
+            self.assertEqual(ret, 0)
+            self.assertEqual(f_out.getvalue().strip(), "m1")
+
+    def test_list_shows_roles(self):
+        with open(self.tmp / "models.toml", "a") as f:
+            f.write('\n[roles]\ncard = "m1"\n')
+        with patch("llmdev.cli.ROOT", self.tmp):
+            f_out = io.StringIO()
+            with redirect_stdout(f_out):
+                ret = main(["list"])
+            self.assertEqual(ret, 0)
+            self.assertEqual(f_out.getvalue().strip().splitlines(),
+                             ["m1 ollama m1-model 4096 11434", "role card -> m1"])
+
     def test_serve_started(self):
         with patch("llmdev.cli.ROOT", self.tmp), \
              patch("llmdev.cli.server.start") as mock_start:

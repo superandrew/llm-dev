@@ -2,6 +2,13 @@
 [defaults]
 host = "127.0.0.1"
 
+# Which model does which job. Change a role only after bin/study confirms it (docs/ROUTING.md).
+[roles]
+card = "qwen38-mlx"
+card-small = "qwen-coder-next-mlx6"
+reasoning = "gpt-oss-120b-gguf-128k"
+agent = "gpt-oss-120b-gguf-128k"
+
 [models.qwen-coder-next]
 backend = "ollama"          # ollama | llama | mlx
 model = "qwen3-coder-next"  # ollama tag, GGUF path (llama) or MLX path/repo (mlx)

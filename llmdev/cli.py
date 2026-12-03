@@ -19,6 +19,11 @@ def _dispatch(args) -> int:
     if args.command == "list":
         for name, model in sorted(registry_data.items()):
             print(f"{name} {model.backend} {model.model} {model.ctx} {model.port}")
+        for role, target in sorted(registry_data.roles.items()):
+            print(f"role {role} -> {target}")
+
+    elif args.command == "which":
+        print(registry.get(registry_data, args.name).name)
 
     elif args.command == "serve":
         m = registry.get(registry_data, args.name)
@@ -234,6 +239,10 @@ def main(argv=None) -> int:
 
     # list
     list_parser = subparsers.add_parser("list", help="List models")
+
+    # which
+    which_parser = subparsers.add_parser("which", help="Print the model a role or model name resolves to")
+    which_parser.add_argument("name", help="Role or model name")
 
     # serve
     serve_parser = subparsers.add_parser("serve", help="Start model server")

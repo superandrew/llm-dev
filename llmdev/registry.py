@@ -9,6 +9,14 @@ BACKENDS = ("ollama", "llama", "mlx", "splash")
 class RegistryError(Exception): ...
 
 
+class Registry(dict):
+    """Models by name, plus roles: role name -> model name."""
+
+    def __init__(self, models=(), roles=None):
+        super().__init__(models)
+        self.roles = dict(roles or {})
+
+
 @dataclass(frozen=True)
 class Model:
     name: str
@@ -38,7 +46,16 @@ def load(path: str) -> dict[str, Model]:
     for name, model_data in models_data.items():
         registry[name] = _parse_model(name, model_data, host)
 
-    return registry
+    roles = data.get("roles", {})
+    if not isinstance(roles, dict):
+        raise RegistryError("roles must be a table")
+    for role, target in roles.items():
+        if role in registry:
+            raise RegistryError(f"roles.{role}: a model has the same name")
+        if target not in registry:
+            raise RegistryError(f"roles.{role}: unknown model '{target}'")
+
+    return Registry(registry, roles)
 
 
 def _parse_model(name: str, data: dict, default_host: str) -> Model:
@@ -102,6 +119,7 @@ def _parse_model(name: str, data: dict, default_host: str) -> Model:
 
 
 def get(registry: dict[str, Model], name: str) -> Model:
+    name = getattr(registry, "roles", {}).get(name, name)
     if name not in registry:
         available = ", ".join(sorted(registry.keys()))
         raise RegistryError(f"unknown model '{name}'. Available: {available}")
