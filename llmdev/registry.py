@@ -3,7 +3,7 @@ import tomllib
 from dataclasses import dataclass
 
 
-BACKENDS = ("ollama", "llama", "mlx")
+BACKENDS = ("ollama", "llama", "mlx", "splash")
 
 
 class RegistryError(Exception): ...

@@ -182,6 +182,20 @@ port = 11434
         model = registry["test"]
         self.assertEqual(model.model, "~/models/gguf/model.gguf")
 
+    def test_splash_backend_model_kept(self):
+        toml = """
+[models.test]
+backend = "splash"
+model = "local/qwen"
+ctx = 4096
+port = 8093
+"""
+        path = self._write_toml(toml)
+        registry = load(path)
+        model = registry["test"]
+        self.assertEqual(model.backend, "splash")
+        self.assertEqual(model.model, "local/qwen")
+
     def test_empty_registry_raises_error(self):
         toml = """
 [defaults]

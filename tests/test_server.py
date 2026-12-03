@@ -81,6 +81,28 @@ class TestBuildCommand(unittest.TestCase):
         )
         self.assertEqual(env, {})
 
+    def test_splash_command(self):
+        m = Model(
+            name="test",
+            backend="splash",
+            model="local/qwen",
+            ctx=65536,
+            port=8093,
+            host="127.0.0.1",
+            args=("--model-dir", "~/models/x", "--language-only"),
+        )
+        cmd, env = build_command(m)
+        self.assertEqual(cmd, [
+            "splash", "serve",
+            "--model", "local/qwen",
+            "--host", "127.0.0.1",
+            "--port", "8093",
+            "--max-context", "65536",
+            "--model-dir", os.path.expanduser("~/models/x"),
+            "--language-only",
+        ])
+        self.assertEqual(env, {})
+
     def test_env_merge(self):
         m = Model(
             name="test",

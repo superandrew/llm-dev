@@ -141,6 +141,22 @@ class TestAiderModel(unittest.TestCase):
             "OPENAI_API_KEY": "local",
         })
 
+    def test_splash_model(self):
+        from llmdev.registry import Model
+        m = Model(
+            name="test",
+            backend="splash",
+            model="local/qwen",
+            ctx=65536,
+            port=8093,
+        )
+        model_str, env = aider_model(m, "http://127.0.0.1:8093/v1")
+        self.assertEqual(model_str, "openai/local/qwen")
+        self.assertEqual(env, {
+            "OPENAI_API_BASE": "http://127.0.0.1:8093/v1",
+            "OPENAI_API_KEY": "local",
+        })
+
 
 class TestDefaultMessage(unittest.TestCase):
     def test_default_message(self):

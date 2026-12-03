@@ -121,7 +121,7 @@ def aider_model(m: Model, base_url: str) -> tuple[str, dict]:
     if m.backend == "ollama":
         model_str = f"ollama_chat/{m.model}"
         env = {"OLLAMA_API_BASE": base_url.removesuffix("/v1")}
-    elif m.backend in ("llama", "mlx"):
+    elif m.backend in ("llama", "mlx", "splash"):
         model_str = f"openai/{m.model}"
         env = {
             "OPENAI_API_BASE": base_url,

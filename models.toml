@@ -104,3 +104,11 @@ ctx = 131072
 port = 8092
 source = "ggml-org/gpt-oss-120b-GGUF"
 args = ["-ngl", "99", "-np", "1"]
+
+# Splash serves the qwen38-mlx weights with its DFlash2 draft (downloaded by splash on first start).
+[models.qwen38-splash]
+backend = "splash"
+model = "local/qwen38-splash"
+ctx = 65536
+port = 8093
+args = ["--model-dir", "~/models/mlx/Qwen3.8-27B-MLX-4bit", "--language-only", "--reasoning-effort", "none", "--idle-release", "off", "--no-webui"]

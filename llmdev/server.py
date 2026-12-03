@@ -36,6 +36,15 @@ def build_command(m: Model) -> tuple[list[str], dict[str, str]]:
             "--port", str(m.port),
         ]
         cmd.extend(m.args)
+    elif m.backend == "splash":
+        cmd = [
+            "splash", "serve",
+            "--model", m.model,
+            "--host", m.host,
+            "--port", str(m.port),
+            "--max-context", str(m.ctx),
+        ]
+        cmd.extend(os.path.expanduser(a) for a in m.args)
     else:
         raise ServerError(f"unknown backend: {m.backend}")
 
