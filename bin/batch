@@ -5,14 +5,15 @@
 #   bin/batch 027 028            cards from $SRC, run in $REPO
 #
 # Env: REPO (clone, default ~/code/studiopilot-local), SRC (folder with the cards,
-# default ~/code/studiopilot/docs/tasks), MODEL (a model or a role of models.toml, default the role card),
+# default ~/code/studiopilot/docs/tasks), ROLE (the kind of job: a role of models.toml, default card;
+# projects outside llm-dev pass only ROLE, never a model; MODEL=name is for studies),
 # OUT (logs and patches, default runs/batch), KEEP_SERVER=1 to leave the model running.
 # Then review every diff (green can be fake, see SUPERVISOR.md) and fetch the clone
 # into the real repo as a branch.
 LAB=${0:A:h:h}
 REPO=${REPO:-$HOME/code/studiopilot-local}
 SRC=${SRC:-$HOME/code/studiopilot/docs/tasks}
-MODEL=${MODEL:-card}
+MODEL=${MODEL:-${ROLE:-card}}
 MODEL=$("$LAB/bin/llm" which "$MODEL") || exit 1
 OUT=${OUT:-$LAB/runs/batch}
 [ $# -gt 0 ] || { sed -n 2,12p "$0"; exit 2; }

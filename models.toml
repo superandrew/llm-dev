@@ -5,6 +5,7 @@ host = "127.0.0.1"
 # Which model does which job. Change a role only after bin/study confirms it (docs/ROUTING.md).
 [roles]
 card = "qwen38-splash"
+scene = "qwen38-splash"  # a video scene (three.js/GLSL) from a dictated card
 card-small = "qwen-coder-next-mlx6"
 reasoning = "gpt-oss-120b-gguf-128k"
 agent = "gpt-oss-120b-gguf-128k"
@@ -119,3 +120,11 @@ model = "local/qwen38-splash"
 ctx = 65536
 port = 8093
 args = ["--model-dir", "~/models/mlx/Qwen3.8-27B-MLX-4bit", "--language-only", "--reasoning-effort", "none", "--idle-release", "off", "--no-webui"]
+
+# Study (docs/ROUTING.md, open test 1): the same weights with reasoning on, for the role reasoning.
+[models.qwen38-splash-think]
+backend = "splash"
+model = "local/qwen38-splash-think"
+ctx = 65536
+port = 8094
+args = ["--model-dir", "~/models/mlx/Qwen3.8-27B-MLX-4bit", "--language-only", "--idle-release", "off", "--no-webui"]
