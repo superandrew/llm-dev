@@ -17,6 +17,7 @@ MODEL=${MODEL:-${ROLE:-card}}
 MODEL=$("$LAB/bin/llm" which "$MODEL") || exit 1
 OUT=${OUT:-$LAB/runs/batch}
 [ $# -gt 0 ] || { sed -n 2,12p "$0"; exit 2; }
+[ -n "$GPU_HELD" ] || exec "$LAB/bin/gpu" run "batch $MODEL $*" -- "$0" "$@"
 mkdir -p "$OUT" "$REPO/docs/tasks/local"
 cd "$REPO" || exit 1
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "$REPO has uncommitted changes"; exit 1; }

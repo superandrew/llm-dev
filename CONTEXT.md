@@ -30,6 +30,9 @@ MacBook Pro 14", M3 Max, 96 GB unified memory (Mac15,10). Gets hot: under long l
 thermal pressure goes to "heavy" and the GPU drops from ~1350 to 400-700 MHz, halving
 decode. Compare models only from a cool start (`notifyutil -g
 com.apple.system.thermalpressurelevel` = 0). Clamshell makes it worse.
+One model at a time (Andrew, 4 Dec): coding jobs run with nobody using the Mac, so a model may
+take all the memory the GPU can use (~83 GB working set). Never pick weights to leave room for a
+second model.
 
 ## Repos
 

@@ -36,6 +36,8 @@ for which model does which job.
 | `tui` | terminal lab |
 
 `bin/batch CARD...` runs cards of another repo in a clone, one by one (see `SUPERVISOR.md`).
+`bin/gpu run LABEL -- CMD` runs a heavy job (model test, render) only when the Mac is free; `bin/batch` and
+`bin/study` take it by themselves, `bin/gpu status` says who holds it.
 `bin/dashboard` opens the control room on http://127.0.0.1:8765: what needs Andrew, goals, flows, the Mac (`docs/DESIGN.md`).
 `bin/study` replays real cards with several models and compares them (see `docs/STUDY-2026-11.md`).
 

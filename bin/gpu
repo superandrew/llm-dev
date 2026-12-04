@@ -1,0 +1,45 @@
+#!/bin/zsh
+# One heavy job on the Mac at a time: model runs, batches, studies, video renders.
+#
+#   bin/gpu run LABEL -- CMD...   wait until the Mac is free, run CMD holding it, release it
+#   bin/gpu status                free, or who holds it and since when
+#
+# Any project can use it without knowing what runs inside llm-dev. A lock whose holder
+# died is taken over. Nested calls (a batch that runs evals) pass straight through:
+# the holder exports GPU_HELD=1. WAIT_S caps the wait (default: forever).
+LAB=${0:A:h:h}
+LOCK=$LAB/state/gpu.lock
+mkdir -p "$LAB/state"
+
+holder() { [ -f "$LOCK/info" ] && cat "$LOCK/info"; }
+stale() {
+  local pid
+  pid=$(awk '{print $1; exit}' "$LOCK/info" 2>/dev/null)
+  [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null
+}
+
+case $1 in
+  status)
+    if [ -d "$LOCK" ] && ! stale; then echo "busy: $(holder)"; else echo free; fi
+    ;;
+  run)
+    label=$2; shift 2
+    [ "$1" = "--" ] && shift
+    [ -n "$label" ] && [ $# -gt 0 ] || { sed -n 2,9p "$0"; exit 2; }
+    [ -n "$GPU_HELD" ] && exec "$@"
+    waited=0; said=
+    until mkdir "$LOCK" 2>/dev/null; do
+      if stale; then rm -rf "$LOCK"; continue; fi
+      [ -z "$said" ] && { echo "gpu busy: $(holder); waiting" >&2; said=1; }
+      [ -n "$WAIT_S" ] && [ $waited -ge $WAIT_S ] && { echo "gpu still busy after ${WAIT_S}s" >&2; exit 75; }
+      /bin/sleep 10; waited=$((waited + 10))
+    done
+    echo "$$ $(date '+%Y-%m-%d %H:%M') $label" > "$LOCK/info"
+    trap 'rm -rf "$LOCK"' EXIT
+    trap 'exit 130' INT TERM
+    GPU_HELD=1 "$@"
+    ;;
+  *)
+    sed -n 2,9p "$0"; exit 2
+    ;;
+esac
