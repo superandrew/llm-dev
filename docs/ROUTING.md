@@ -61,6 +61,14 @@ A faster engine is spent on quality: reasoning on, or bigger weights.
    (median 320; gpt-oss 79-96 s). Quality criterion passed, time criterion missed by 20 s.
    Promoted by Andrew on 3 Dec despite the time.
    Next try: `--reasoning-effort low`/`medium` to cut the time.
+1b. **Qwen4-35B-A3B for `reasoning`** (4 Dec, same criterion as test 1). Not promoted:
+   - reasoning on, no cap: 0/3, it thought until the 64K context was full (63,598 tokens per
+     request, looping on an ambiguous sentence of the spec) and never wrote code;
+   - reasoning capped (`--thinking-token-budget 16384`): 2/3, hidden 0/71/63, 206-234 s;
+   - reasoning off: 1/3, hidden 44/71/20, 39-96 s.
+   Qwen4 copies dictated code as well as qwen38 (study 10/10) but designs worse: keep
+   `qwen38-splash-think` for `reasoning`. Watch `card` and `scene` batches for cards that are
+   less dictated; if they go red, point `scene` (or `card`) back to `qwen38-splash`.
 2. **Splash with an agent.** OpenCode on `qwen38-splash`, `durations` eval x3. Criterion: 3/3 and
    median under the 109 s of OpenCode on `llama-server`. If it passes, `agent` moves too.
 3. **Bigger weights on splash** (download, ask first; `bin/llm fit` first). Candidates splash

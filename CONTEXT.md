@@ -110,7 +110,9 @@ speculative decoding (ngram) and big batches gave nothing; Ollama slowest, timed
   identical to landed, 11.1 min for the 10 cards (qwen38-splash 26.6, qwen38-mlx 67). Bench:
   decode on code 211 tok/s, prefill at 12k 2,243 tok/s. Weights `~/models/mlx/Qwen4-35B-A3B-4bit`
   (32 GB, with vision), draft RadixArk/Qwen4-35B-A3B-Dflash2 in the HF cache (splash does not
-  fetch a draft for `--model-dir`: download it first). Reasoning test on `cron` in progress.
+  fetch a draft for `--model-dir`: download it first). On `cron` (design, not dictation) it is weaker than
+  qwen38 with reasoning (best 71/89 against 89/89; uncapped reasoning loops): role `reasoning`
+  stays `qwen38-splash-think`. Details in `docs/ROUTING.md` open test 1b.
 
 ## State (2026-12-03)
 

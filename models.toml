@@ -145,4 +145,4 @@ model = "local/qwen4-splash-think"
 ctx = 65536
 port = 8096
 source = "mlx-community/Qwen4-35B-A3B-4bit"
-args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-4bit", "--language-only", "--idle-release", "off", "--no-webui"]
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-4bit", "--language-only", "--idle-release", "off", "--no-webui", "--thinking-token-budget", "16384"]
