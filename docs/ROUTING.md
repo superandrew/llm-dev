@@ -43,7 +43,7 @@ weights: those live only in `models.toml` and here. `MODEL=name` is for studies 
 
 | Date | Role | From -> to | Why (measured) |
 |---|---|---|---|
-| 12 Nov 2026 | card | `qwen-coder-next-mlx6` -> `qwen38-mlx` | study: 10/10 against 7/10, 67 min for 10 cards (`docs/STUDY-2026-11.md`) |
+| 12 Nov 2026 | card | `qwen-coder-next-mlx6` -> `qwen38-mlx` | study: 10/10 against 7/10, 67 min for 10 cards (`docs/archive/STUDY-2026-11.md`) |
 | 3 Dec 2026 | card | `qwen38-mlx` -> `qwen38-splash` | same weights, new engine. bench: decode 82 against 16 tok/s on code, prefill 2x; study `runs/study-20261203-1604`: 10/10, 9 identical, median 84 s against 326 s, 26.6 against 67 min |
 | 3 Dec 2026 | reasoning | `gpt-oss-120b-gguf-128k` -> `qwen38-splash-think` | `cron` x3: hidden 89/84/89 against 75-86; 320 s median against ~85 s, 20 s over the 300 s criterion; Andrew chose quality |
 | 3 Dec 2026 | scene | new role -> `qwen38-splash` | split from `card` so video scenes can move on their own; same evidence as `card` |

@@ -20,18 +20,17 @@ Models are named only in `models.toml` `[roles]` and `docs/ROUTING.md`; this fil
 
 ## The loop
 
-1. Draft the card outside the repo (a scratch folder): a file written into the repo during a run
-   shows up as a stray file.
-2. Copy it to `cards/NNN-name.md`, `git add` it, start the model and run it:
+1. Write the cards of a spec in `~/code/llm-dev/work/<project>/NN-name.md` (untracked; llm-dev's
+   own cards too, with project `llm-dev`). Never inside the project's repo: a file written there
+   during a run shows up as a stray file.
+2. Run them, one heavy job at a time (`bin/batch` takes the Mac through `bin/gpu` and starts the
+   role's model if needed):
 
-        bin/llm serve card
-        bin/llm run cards/NNN-name.md --model card --timeout 1800
+        REPO=<repo or sandbox clone> SRC=~/code/llm-dev/work/<project> ROLE=card bin/batch 01 02
 
-   For an agent add `--harness opencode` (or `qwen`) with a `llama-server` model.
-   For another repo pass `--repo PATH` and run from inside it; work in a clone under `~/code/`.
-   For a series of cards of another repo use `bin/batch 027 028`: it starts the model if
-   needed, runs each card in the clone (`REPO`, default `~/code/studiopilot-local`), commits
-   the green ones there, saves the red ones in `runs/batch/` and stops the model at the end.
+   It commits green cards in `REPO`, saves red ones as patches in `runs/batch/`, and stops the
+   model at the end. For one card by hand: `bin/llm run CARD --model card --repo PATH`; for an
+   agent add `--harness opencode` (or `qwen`).
 3. Review. Never trust `passed` alone:
    - `git status --short`: the `edit` files changed, nothing else (no stray files, nothing
      outside the repo).
@@ -51,7 +50,7 @@ Cards come from a spec (`WORKSHOP.md`). For each piece of work choose one:
 - **A short card** for the rest. The supervisor spends its tokens on the cause, the names and the
   tests; the local model writes the bodies.
 
-A short card has four parts. Model: `cards/027-agent-limits.md`.
+A short card has four parts. Model: `docs/card-example.md` (card 027).
 
 1. **Cause.** One paragraph: what is wrong or missing, why it matters, and the evidence (a run,
    an E-number, `file:line`). The model chooses better when it knows why.
@@ -99,27 +98,16 @@ Front matter and the traps of Aider:
   mock to pass. Read the diff, give the exact call of each test, and load methods from
   `ClassDef.body` only.
 
-## Models and engines
+## Models
 
-Measured in November 2026 (see the README for the numbers):
-
-- Which model does which job is the `[roles]` table of `models.toml`; why, and the log of every
-  change, is `docs/ROUTING.md`. Promote a model only through the procedure written there.
-- `qwen38-mlx`: the same weights on `mlx_lm.server`, fallback (27B dense, MLX 4-bit, 15 GB,
-  thinking off). Measured on 10 real cards with `bin/study`: `docs/STUDY-2026-11.md`.
-- `qwen-coder-next-mlx6`: fast fallback for one small `diff` card.
-- `gpt-oss-120b-gguf` / `-128k`: cards that need design (MoE, about 5B active parameters,
-  37 tokens/s), and the model for agents. Context 64k / 128k.
-- Agents need `llama-server`: `mlx_lm.server` cannot parse Qwen3-Coder tool calls, so agents stop
-  at their first step on MLX. The Qwen3-Coder-Next GGUF was deleted on 12 Nov (`bin/llm pull
-  qwen-coder-next-gguf` to get it back).
-- The engine matters as much as the model: models with a reply format of their own (gpt-oss
-  harmony) or with reasoning go on `llama-server`; `mlx_lm.server` breaks them.
-- Ollama: slowest on real cards.
-- Before downloading a new model: `bin/llm fit NAME`.
+Name roles, not models: `models.toml` `[roles]` picks the model, `docs/ROUTING.md` says why and is
+the only way to change it. Before downloading a model: `bin/llm fit NAME`, and ask Andrew.
 
 ## Known traps
 
+- The engine matters as much as the model. `mlx_lm.server` cannot parse Qwen3-Coder tool calls
+  (agents stop at their first step) and breaks models with a reply format of their own (gpt-oss
+  harmony tags end up in the reply).
 - `mlx_lm.server` crashes on runaway replies of about 15k tokens: MLX entries cap at 8192.
 - `mlx_lm.server` does not enforce `ctx` and Aider does not know an MLX model's window: on a
   card whose history grows, Qwen3-Coder-Next 6-bit dies of a Metal out-of-memory and answers 404
