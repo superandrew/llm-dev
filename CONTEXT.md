@@ -108,6 +108,27 @@ speculative decoding (ngram) and big batches gave nothing; Ollama slowest, timed
 `bin/batch` default is the role `card` (`bin/llm which card`); roles and their log are in
 `docs/ROUTING.md`.
 
+## State (2026-12-04, evening): handoff
+
+Read `docs/EXPERIMENTS.md` first: every measure of 3-4 Dec is there with its conditions and verdict.
+- **Question open:** does Qwen4-35B-A3B reason (role `reasoning`, `cron` eval) as well as
+  `qwen38-splash-think`? Andrew expects yes (official coding benchmarks favour Qwen4). The early
+  "no" was invalid: Aider forced temperature 0 (fixed, card 025) and a 16K reasoning cap (removed).
+  E8 (fair sampling, no cap, uniform 4-bit): 76/84/89 against the 27B's 89/89/89 (E7). Last known
+  flaw: the uniform mlx-community 4-bit quantization (F3).
+- **Next:** E9 Qwen4 MLX 8-bit (`qwen4-8bit-splash-think`) and E10 Unsloth dynamic 4-bit
+  (`qwen4-ud4-splash-think`, splash support not checked), same criterion as E8, each under
+  `bin/gpu run`. Then E11 (`card` sampling) and card 026 (runner records conditions in meta.json).
+- **Downloads** (were running at handoff, may have stopped with the session): 8-bit into
+  `~/models/mlx/Qwen4-35B-A3B-8bit` (8 of 12 shards), Unsloth into
+  `~/models/mlx/Qwen4-35B-A3B-UD-MLX-4bit` (3 of 7). Check `pgrep -fl "hf download"`; resume with
+  `HF_XET_HIGH_PERFORMANCE=1 hf download REPO --local-dir DIR` (hf next to mlx_lm.server; Andrew
+  is logged in). Verify every shard of `model.safetensors.index.json` exists before a run.
+- **Production:** `card`/`scene` = `qwen4-splash`, greedy pinned with `--sampling-default
+  temperature=0` until E11; `reasoning` = `qwen38-splash-think` until E9/E10.
+- **New today:** `bin/gpu` semaphore (one heavy job at a time; batch, study and video renders
+  take it); the chance-visual session was told. Andrew: one model at a time, it may use all memory.
+
 ## State (2026-12-04)
 
 - **Qwen4-35B-A3B** (Qwen, open weights 3 Dec; MoE, ~3B active) on **splash 1.7.6**:
