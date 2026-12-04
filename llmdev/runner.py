@@ -10,6 +10,9 @@ from llmdev.registry import Model
 CHECK_CPU_S = 120
 CHECK_TIMEOUT_S = 300
 
+AGENT_MAX_OUTPUT_TOKENS = 131072
+AGENT_TIMEOUT_MS = 3_600_000
+
 def limited(cmd: str) -> str:
     """Prefix a shell command with a CPU time limit that its children inherit."""
     return f"ulimit -t {CHECK_CPU_S}; {cmd}"
@@ -64,15 +67,28 @@ def agent_command(harness: str, m: Model, base_url: str, message: str) -> tuple[
         cmd = ["qwen", "--auth-type", "openai", "--openai-base-url", base_url,
                "--openai-api-key", "local", "--model", m.model,
                "--approval-mode", "yolo", message]
-        return cmd, {}
+        env = {
+            "QWEN_CODE_MAX_OUTPUT_TOKENS": str(AGENT_MAX_OUTPUT_TOKENS),
+            "QWEN_CODE_API_TIMEOUT_MS": str(AGENT_TIMEOUT_MS),
+        }
+        return cmd, env
     if harness == "opencode":
         config = {
             "provider": {
                 "local": {
                     "npm": "@ai-sdk/openai-compatible",
                     "name": "local",
-                    "options": {"baseURL": base_url, "apiKey": "local"},
-                    "models": {m.model: {"name": m.name}},
+                    "options": {
+                        "baseURL": base_url,
+                        "apiKey": "local",
+                        "timeout": AGENT_TIMEOUT_MS,
+                    },
+                    "models": {
+                        m.model: {
+                            "name": m.name,
+                            "limit": {"context": m.ctx, "output": AGENT_MAX_OUTPUT_TOKENS},
+                        }
+                    },
                 }
             },
             "autoupdate": False,
@@ -367,6 +383,10 @@ def run_card(
         "model_name": m.name,
         "backend": m.backend,
         "harness": harness,
+        "agent_max_output_tokens": (AGENT_MAX_OUTPUT_TOKENS
+                                    if harness in ("qwen", "opencode") else None),
+        "agent_timeout_ms": (AGENT_TIMEOUT_MS
+                             if harness in ("qwen", "opencode") else None),
         "started": started.isoformat(),
         "ended": ended.isoformat(),
         "aider_returncode": result.returncode,

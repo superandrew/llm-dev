@@ -559,7 +559,8 @@ class TestAgentCommand(unittest.TestCase):
         self.assertEqual(cmd[-1], "hello")
         self.assertEqual(cmd[cmd.index("--openai-base-url") + 1], "http://127.0.0.1:8081/v1")
         self.assertEqual(cmd[cmd.index("--model") + 1], "~/models/mlx/x")
-        self.assertEqual(env, {})
+        self.assertEqual(env["QWEN_CODE_MAX_OUTPUT_TOKENS"], "131072")
+        self.assertEqual(env["QWEN_CODE_API_TIMEOUT_MS"], "3600000")
 
     def test_agent_command_opencode(self):
         from llmdev.registry import Model
@@ -576,6 +577,9 @@ class TestAgentCommand(unittest.TestCase):
         self.assertEqual(cmd[-1], "hello")
         config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
         self.assertEqual(config["provider"]["local"]["options"]["baseURL"], "http://127.0.0.1:8081/v1")
+        self.assertEqual(config["provider"]["local"]["options"]["timeout"], 3_600_000)
+        self.assertEqual(config["provider"]["local"]["models"]["~/models/mlx/x"],
+                         {"name": "test", "limit": {"context": 4096, "output": 131072}})
 
     def test_agent_command_unknown(self):
         from llmdev.registry import Model
