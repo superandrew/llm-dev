@@ -70,9 +70,17 @@ A faster engine is spent on quality: reasoning on, or bigger weights.
    `models.py`, `use_temperature`), so splash never applied Qwen's published sampling (temp
    1.0, top_k 20, top_p 0.95) and greedy decoding loops (one run wrote the same function 159
    times). Rerun with `use_temperature: false` (settings file through
-   `AIDER_MODEL_SETTINGS_FILE`, no cap): 3/3 green, no loops, hidden 61/64/89, 252-504 s. Fixed
-   the loops, still below the criterion (median 64/89). Every reasoning measure so far,
-   qwen38-splash-think included, ran greedy: to repeat after the runner stops sending it.
+   `AIDER_MODEL_SETTINGS_FILE`, thinking cap 16384): 3/3 green, no loops, hidden 61/64/89,
+   252-504 s. Fixed the loops, still below the criterion (median 64/89). Card 025 (4 Dec) makes
+   the runner do this for every splash model.
+   qwen38-splash-think rerun with its own sampling: 3/3, 89/89 every time (greedy: 89/84/89),
+   295, 462 and 1,591 s (the slow one thought 43k tokens).
+   Speed follows how predictable the text is (splash log, tokens accepted per draft cycle):
+   Qwen4 copying code 8-14 per cycle, 240-360 tok/s; reasoning greedy 3.5-5.5, 135-190 tok/s;
+   reasoning sampled (temp 1.0) 2.7-4.0, 88-131 tok/s. qwen38: greedy 5.4-6.0, 59-62 tok/s;
+   sampled 3.8-5.2, 29-44 tok/s. Sampling costs ~30% speed on reasoning and avoids loops.
+   Next: Qwen4 8-bit (`qwen4-8bit-splash-think`), then a middle temperature
+   (`--sampling-default temperature=0.6`) on both, judged on time to green.
    Qwen4 copies dictated code as well as qwen38 (study 10/10) but designs worse: keep
    `qwen38-splash-think` for `reasoning`. Watch `card` and `scene` batches for cards that are
    less dictated; if they go red, point `scene` (or `card`) back to `qwen38-splash`.

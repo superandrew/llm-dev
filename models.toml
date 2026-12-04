@@ -146,3 +146,11 @@ ctx = 65536
 port = 8096
 source = "mlx-community/Qwen4-35B-A3B-4bit"
 args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-4bit", "--language-only", "--idle-release", "off", "--no-webui", "--thinking-token-budget", "16384"]
+
+[models.qwen4-8bit-splash-think]
+backend = "splash"
+model = "local/qwen4-8bit-splash-think"
+ctx = 65536
+port = 8097
+source = "mlx-community/Qwen4-35B-A3B-8bit"
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-8bit", "--language-only", "--idle-release", "off", "--no-webui", "--thinking-token-budget", "16384"]
