@@ -29,8 +29,9 @@ weights: those live only in `models.toml` and here. `MODEL=name` is for studies 
    `llm-dev-scouting-settimanale` (Claude desktop app, runs while the app is open) does this and
    writes its report in `docs/scout/YYYY-MM-DD.md`. Ask Andrew before installing or downloading;
    `bin/llm fit NAME` before a download.
-2. Measure apart, from a cool Mac: `bin/llm bench`, then the job's own test, with a criterion
-   written here BEFORE the run:
+2. Measure apart, from a cool Mac and holding the Mac (`bin/gpu run`): `bin/llm bench`, then
+   the job's own test. Register it in `docs/EXPERIMENTS.md` BEFORE the run (question,
+   conditions, criterion) and give it a verdict after; a promotion cites its E-number:
    - `card`: `MODELS=NAME EVAL_MODELS="" bin/study` on the 10 cards; at least 9/10 green and
      faster than the current `card` model.
    - `reasoning`: `bin/llm eval cron --model NAME` x3, compared with the current one.
@@ -81,8 +82,9 @@ A faster engine is spent on quality: reasoning on, or bigger weights.
    sampled 3.8-5.2, 29-44 tok/s. Sampling costs ~30% speed on reasoning and avoids loops.
    Next: Qwen4 8-bit (`qwen4-8bit-splash-think`), then a middle temperature
    (`--sampling-default temperature=0.6`) on both, judged on time to green.
-   Qwen4 copies dictated code as well as qwen38 (study 10/10) but designs worse: keep
-   `qwen38-splash-think` for `reasoning`. Watch `card` and `scene` batches for cards that are
+   **Withdrawn (4 Dec):** "Qwen4 designs worse" rested on runs that were greedy, capped and
+   on a uniform 4-bit quantization: see `docs/EXPERIMENTS.md` E3-E6 (invalid) and E8-E10
+   (the fair tests). `reasoning` stays on `qwen38-splash-think` only until they end. Watch `card` and `scene` batches for cards that are
    less dictated; if they go red, point `scene` (or `card`) back to `qwen38-splash`.
 2. **Splash with an agent.** OpenCode on `qwen38-splash`, `durations` eval x3. Criterion: 3/3 and
    median under the 109 s of OpenCode on `llama-server`. If it passes, `agent` moves too.

@@ -119,7 +119,7 @@ backend = "splash"
 model = "local/qwen38-splash"
 ctx = 65536
 port = 8093
-args = ["--model-dir", "~/models/mlx/Qwen3.8-27B-MLX-4bit", "--language-only", "--reasoning-effort", "none", "--idle-release", "off", "--no-webui"]
+args = ["--model-dir", "~/models/mlx/Qwen3.8-27B-MLX-4bit", "--language-only", "--reasoning-effort", "none", "--idle-release", "off", "--no-webui", "--sampling-default", "temperature=0"]
 
 # The qwen38 weights on splash with reasoning on: role reasoning since 3 Dec (docs/ROUTING.md).
 [models.qwen38-splash-think]
@@ -137,20 +137,20 @@ model = "local/qwen4-splash"
 ctx = 65536
 port = 8095
 source = "mlx-community/Qwen4-35B-A3B-4bit"
-args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-4bit", "--language-only", "--reasoning-effort", "none", "--idle-release", "off", "--no-webui"]
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-4bit", "--language-only", "--reasoning-effort", "none", "--idle-release", "off", "--no-webui", "--sampling-default", "temperature=0"]
 
 [models.qwen4-splash-think]
 backend = "splash"
 model = "local/qwen4-splash-think"
-ctx = 65536
+ctx = 262144
 port = 8096
 source = "mlx-community/Qwen4-35B-A3B-4bit"
-args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-4bit", "--language-only", "--idle-release", "off", "--no-webui", "--thinking-token-budget", "16384"]
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-4bit", "--language-only", "--idle-release", "off", "--no-webui"]
 
 [models.qwen4-8bit-splash-think]
 backend = "splash"
 model = "local/qwen4-8bit-splash-think"
-ctx = 65536
+ctx = 262144
 port = 8097
 source = "mlx-community/Qwen4-35B-A3B-8bit"
-args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-8bit", "--language-only", "--idle-release", "off", "--no-webui", "--thinking-token-budget", "16384"]
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-8bit", "--language-only", "--idle-release", "off", "--no-webui"]

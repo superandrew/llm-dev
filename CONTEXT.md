@@ -4,6 +4,8 @@ Read this first. It tells any LLM (Claude, Codex, a local model acting as superv
 where things stand, why, and what is still open. Written 2026-11-11 from the repos,
 `runs/`, `studiopilot/docs/tasks/EXCHANGE.md`, `docs/STATUS.md` and past chats.
 Update the "State" and "Open questions" sections when they change; keep the rest stable.
+Measures and how far to trust them: `docs/EXPERIMENTS.md` (a claim without an E-number is a
+hypothesis).
 
 ## Goal
 
