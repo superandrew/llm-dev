@@ -145,6 +145,17 @@ def default_message(card: Card) -> str:
     return msg
 
 
+def model_settings(m: Model, model_str: str) -> str | None:
+    """Aider model settings for a model, or None when Aider's defaults are fine.
+
+    Splash applies the model's published sampling when a request sets none, so Aider
+    must not send its default temperature 0: greedy decoding makes reasoning models loop.
+    """
+    if m.backend != "splash":
+        return None
+    return f"- name: {model_str}\n  use_temperature: false\n"
+
+
 def aider_command(
     card: Card,
     m: Model,
@@ -159,6 +170,10 @@ def aider_command(
         "aider",
         "--model", model_str,
     ]
+
+    if model_settings(m, model_str) is not None:
+        settings_path = os.path.join(os.path.dirname(history_path), "model-settings.yml")
+        cmd.extend(["--model-settings-file", settings_path])
 
     if card.edit_format:
         cmd.extend(["--edit-format", card.edit_format])
@@ -268,6 +283,10 @@ def run_card(
         if extra:
             message += " " + extra
         cmd, env = aider_command(card, m, base_url, history_path, message)
+        settings = model_settings(m, aider_model(m, base_url)[0])
+        if settings is not None:
+            with open(os.path.join(run_dir, "model-settings.yml"), "w") as f:
+                f.write(settings)
     else:
         history_path = os.path.join(run_dir, "agent.log")
         message = agent_message(card)

@@ -13,6 +13,7 @@ from llmdev.runner import (
     agent_command,
     agent_message,
     default_message,
+    model_settings,
     run_card,
     run_checks,
 )
@@ -228,6 +229,29 @@ class TestAiderCommand(unittest.TestCase):
         cmd, env = aider_command(card, m, "http://127.0.0.1:8080/v1", "history.md")
 
         self.assertEqual(cmd[:3], ["aider", "--model", "openai/~/models/llama"])
+
+    def test_model_settings_splash(self):
+        from llmdev.registry import Model
+        m = Model(name="s", backend="splash", model="local/s", ctx=4096, port=8093)
+        self.assertEqual(model_settings(m, "openai/local/s"),
+                         "- name: openai/local/s\n  use_temperature: false\n")
+
+    def test_model_settings_other_backends(self):
+        from llmdev.registry import Model
+        m = Model(name="l", backend="llama", model="x", ctx=4096, port=8080)
+        self.assertIsNone(model_settings(m, "openai/x"))
+
+    def test_aider_command_splash_settings_file(self):
+        from llmdev.registry import Model
+        card = Card(path="cards/001.md", id="001", title="Test", edit=("file1.py",),
+                    read=(), checks=(), commit="feat: test")
+        m = Model(name="s", backend="splash", model="local/s", ctx=4096, port=8093)
+        cmd, env = aider_command(card, m, "http://127.0.0.1:8093/v1", "runs/x/aider.md")
+        i = cmd.index("--model-settings-file")
+        self.assertEqual(cmd[i + 1], os.path.join("runs/x", "model-settings.yml"))
+        llama = Model(name="l", backend="llama", model="x", ctx=4096, port=8080)
+        cmd, env = aider_command(card, llama, "http://127.0.0.1:8080/v1", "runs/x/aider.md")
+        self.assertNotIn("--model-settings-file", cmd)
 
     def test_aider_command_with_edit_format(self):
         from llmdev.registry import Model
