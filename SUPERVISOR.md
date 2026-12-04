@@ -111,6 +111,10 @@ Measured in November 2026 (see the README for the numbers):
 - Qwen Code needs `node` on `PATH` (installed with `fnm`).
 - Agents run shell commands without asking and without a sandbox: run them only on throwaway
   repos (evals, clones) or on a clean tree you can reset.
+- Slow downloads from Hugging Face (4 Dec): a new model is served from the US CDN with a cache
+  miss, 0.4 MB/s per connection; `hf download` reached 5 MB/s. With
+  `HF_XET_HIGH_PERFORMANCE=1 hf download ...` (many parallel connections) 94 MB/s. Log in once
+  with `hf auth login` (Andrew's token, read only). `bin/llm pull` does not set it yet.
 - `llm_errors` in `meta.json` lists model or server errors: a run with errors is a broken
   server, not a weak model.
 
