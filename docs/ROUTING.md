@@ -66,6 +66,13 @@ A faster engine is spent on quality: reasoning on, or bigger weights.
      request, looping on an ambiguous sentence of the spec) and never wrote code;
    - reasoning capped (`--thinking-token-budget 16384`): 2/3, hidden 0/71/63, 206-234 s;
    - reasoning off: 1/3, hidden 44/71/20, 39-96 s.
+   Flaw in these runs: Aider sends `temperature=0` to every model without settings (aider
+   `models.py`, `use_temperature`), so splash never applied Qwen's published sampling (temp
+   1.0, top_k 20, top_p 0.95) and greedy decoding loops (one run wrote the same function 159
+   times). Rerun with `use_temperature: false` (settings file through
+   `AIDER_MODEL_SETTINGS_FILE`, no cap): 3/3 green, no loops, hidden 61/64/89, 252-504 s. Fixed
+   the loops, still below the criterion (median 64/89). Every reasoning measure so far,
+   qwen38-splash-think included, ran greedy: to repeat after the runner stops sending it.
    Qwen4 copies dictated code as well as qwen38 (study 10/10) but designs worse: keep
    `qwen38-splash-think` for `reasoning`. Watch `card` and `scene` batches for cards that are
    less dictated; if they go red, point `scene` (or `card`) back to `qwen38-splash`.
