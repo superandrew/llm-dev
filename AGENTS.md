@@ -8,6 +8,8 @@ llm-dev is a deterministic toolkit to serve, benchmark and drive local LLMs
 
 1. Work on exactly one card from `cards/`. Read it fully before editing.
    Edit only the files the card lists under `edit`.
+   The card gives the cause, the names and the test cases, not the code: write the
+   bodies yourself and keep every name and value the card fixes exactly as written.
 2. Python >= 3.11, standard library only (tomllib, json, urllib, subprocess,
    dataclasses, argparse, unittest). No third-party imports anywhere.
 3. Code that touches the outside world (processes, HTTP, clock, kill) takes the

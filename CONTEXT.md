@@ -118,7 +118,8 @@ speculative decoding (ngram) and big batches gave nothing; Ollama slowest, timed
   with it: check `bin/gpu status`, `ls -t runs | head`). Then relaunch the night: `nohup bin/gpu run night -- zsh
   state/night-20261204.sh > state/night-20261204.log 2>&1 &` (E13 agents x 3 models, then E14 llama.cpp + MTP; GGUF is downloaded).
 - **Decided with Andrew:** no more dictated code. Either Claude writes small/delicate code itself, or the local model gets a short card
-  (goal, cause, names, acceptance tests). `SUPERVISOR.md` 'Writing cards' still pushes dictation (lines from 3 Nov): to rewrite.
+  (goal, cause, names, acceptance tests). `SUPERVISOR.md` 'Writing cards' rewritten on 4 Dec; `AGENTS.md` rule 1 says it too.
+  Not yet: the 10-card study measures dictated cards only, and the song-video skill and StudioPilot `EXCHANGE.md` still dictate.
 - **Next, Andrew's redesign:** llm-dev becomes a general tool to build any software, with no StudioPilot or video content inside:
   Workshop (runs cards), Lab (tries model x engine x harness x settings), Rules (cards, measuring, promotion). Claude Code via
   `splash claude` is one more harness to try. New rule: a result that contradicts public benchmarks means 'suspect setup', check

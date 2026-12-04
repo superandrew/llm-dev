@@ -12,10 +12,10 @@ production by changing one line of `[roles]`.
 
 | Role | Job | Model | Engine and weights | Evidence |
 |---|---|---|---|---|
-| `card` | a card with dictated code: StudioPilot, llm-dev itself | `qwen4-splash` | splash 1.7.6, Qwen4-35B-A3B MoE (~3B active) MLX 4-bit (32 GB) + RadixArk DFlash2 draft (0.8 GB) | study 4 Dec `runs/study-20261204-1003`: 10/10 green, 9 identical to landed, 11.1 min for 10 cards (qwen38-splash 26.6); bench: decode 211 tok/s on code, prefill 2,243 tok/s at 12k |
-| `scene` | a video scene (three.js/GLSL) from a dictated card, song-video skill | `qwen4-splash` | as `card` | inferred from `card`; Cold Peace and Chance were written by `qwen38-mlx`. Confirm on the next video batch |
+| `card` | a short card (cause, names, tests; `SUPERVISOR.md`): StudioPilot, llm-dev itself. Evidence below is on dictated cards | `qwen4-splash` | splash 1.7.6, Qwen4-35B-A3B MoE (~3B active) MLX 4-bit (32 GB) + RadixArk DFlash2 draft (0.8 GB) | study 4 Dec `runs/study-20261204-1003`: 10/10 green, 9 identical to landed, 11.1 min for 10 cards (qwen38-splash 26.6); bench: decode 211 tok/s on code, prefill 2,243 tok/s at 12k |
+| `scene` | a video scene (three.js/GLSL) from a card, song-video skill | `qwen4-splash` | as `card` | inferred from `card`; Cold Peace and Chance were written by `qwen38-mlx`. Confirm on the next video batch |
 | `card-small` | one small `diff` card while Andrew waits | `qwen-coder-next-mlx6` | `mlx_lm.server`, Qwen3-Coder-Next 80B MoE MLX 6-bit (60 GB) | study 12 Nov: fastest on small diffs, OOM on long histories. Probably beaten by `card` now: to measure |
-| `reasoning` | a card that is not dictated, needs design | `qwen38-splash-think` | splash, the `card` weights with reasoning on | `cron` x3 on 3 Dec: 3/3, hidden 89/84/89 (gpt-oss 75-86), 307-339 s (gpt-oss ~85 s); promoted by Andrew trading ~4 min per card for quality |
+| `reasoning` | a card that leaves a design choice | `qwen38-splash-think` | splash, the `card` weights with reasoning on | `cron` x3 on 3 Dec: 3/3, hidden 89/84/89 (gpt-oss 75-86), 307-339 s (gpt-oss ~85 s); promoted by Andrew trading ~4 min per card for quality |
 | `agent` | OpenCode / Qwen Code with tool calls | `gpt-oss-120b-gguf-128k` | `llama-server`, gpt-oss-120b MXFP4 GGUF (63 GB) | `mlx_lm.server` cannot parse agent tool calls. Splash not tried with an agent yet |
 | (none) | judging images | none | | a local model as "eye" failed (Chance, Nov) |
 
