@@ -41,10 +41,8 @@ for which model does which job.
 
 ## Models
 
-- Roles and why: `docs/ROUTING.md`. Role `card` since 3 Dec 2026: `qwen38-splash`, the same
-  Qwen3.8 27B MLX 4-bit weights served by splash (`brew install incoai/tap/splash`; DFlash2
-  speculative decoding, own Metal kernels, part of the FFN on the Neural Engine). On the 10 study
-  cards: 10/10 green, 9 identical to landed, median 84 s per card, 26.6 min in all.
+- Roles and why: `docs/ROUTING.md`, the only place that says which model does each job
+  (`bin/llm which ROLE`). Do not repeat it elsewhere: it changes.
 - `qwen38-mlx` (same weights on `mlx_lm.server`, thinking off with
   `--chat-template-args '{"enable_thinking":false}'`) is the fallback. On 10 real
   StudioPilot cards it was green 10/10 (gpt-oss 8/10, Qwen3-Coder-Next 7/10), 9 identical to the

@@ -10,7 +10,7 @@ Read `CONTEXT.md` first: where things stand, why the models changed, what is sti
 | Step | Who | Why |
 |---|---|---|
 | Understand the problem, design, split it into cards | supervisor | quality matters most here and it costs few tokens |
-| Write the code of a card | role `card`: Qwen3.8 27B on splash (`qwen38-splash`), Aider | 10/10 real cards green, copies dictated code faithfully, median 84 s per card (`docs/ROUTING.md`) |
+| Write the code of a card | role `card` (`bin/llm which card`), Aider | the model and its numbers are in `docs/ROUTING.md`, the only place that names it |
 | One small `diff` card, speed first | Qwen3-Coder-Next on MLX 6-bit, Aider | about 2 min, but fences new files and can kill its server on a long history |
 | Card that is not dictated, needs reasoning | gpt-oss-120b on `llama-server`, Aider | passed every trap card, but rewrites rather than copies |
 | Open-ended card that needs test-fix loops | OpenCode on `llama-server` (gpt-oss) | slower but fixes its own failures |
@@ -83,7 +83,6 @@ Measured in November 2026 (see the README for the numbers):
 
 - Which model does which job is the `[roles]` table of `models.toml`; why, and the log of every
   change, is `docs/ROUTING.md`. Promote a model only through the procedure written there.
-- `qwen38-splash` (role `card` since 3 Dec): the qwen38 weights on splash, 2.5x faster per card.
 - `qwen38-mlx`: the same weights on `mlx_lm.server`, fallback (27B dense, MLX 4-bit, 15 GB,
   thinking off). Measured on 10 real cards with `bin/study`: `docs/STUDY-2026-11.md`.
 - `qwen-coder-next-mlx6`: fast fallback for one small `diff` card.
