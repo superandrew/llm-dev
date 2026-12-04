@@ -154,3 +154,11 @@ ctx = 262144
 port = 8097
 source = "mlx-community/Qwen4-35B-A3B-8bit"
 args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-8bit", "--language-only", "--idle-release", "off", "--no-webui"]
+
+[models.qwen4-ud4-splash-think]
+backend = "splash"
+model = "local/qwen4-ud4-splash-think"
+ctx = 262144
+port = 8098
+source = "unsloth/Qwen4-35B-A3B-MLX-4bit"
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-UD-MLX-4bit", "--language-only", "--idle-release", "off", "--no-webui"]
