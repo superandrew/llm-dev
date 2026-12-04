@@ -12,8 +12,8 @@ production by changing one line of `[roles]`.
 
 | Role | Job | Model | Engine and weights | Evidence |
 |---|---|---|---|---|
-| `card` | a card with dictated code: StudioPilot, video scenes, llm-dev itself | `qwen38-splash` | splash 1.7.5, Qwen3.8 27B dense MLX 4-bit (15 GB) + DFlash2 draft (3.9 GB) | study 3 Dec: 10/10 green, 9 identical to landed, 26.6 min for 10 cards |
-| `scene` | a video scene (three.js/GLSL) from a dictated card, song-video skill | `qwen38-splash` | as `card` | inferred from `card` (same kind of dictated card); Cold Peace and Chance were written by `qwen38-mlx`, 46 commits. Confirm on the next video batch |
+| `card` | a card with dictated code: StudioPilot, llm-dev itself | `qwen4-splash` | splash 1.7.6, Qwen4-35B-A3B MoE (~3B active) MLX 4-bit (32 GB) + RadixArk DFlash2 draft (0.8 GB) | study 4 Dec `runs/study-20261204-1003`: 10/10 green, 9 identical to landed, 11.1 min for 10 cards (qwen38-splash 26.6); bench: decode 211 tok/s on code, prefill 2,243 tok/s at 12k |
+| `scene` | a video scene (three.js/GLSL) from a dictated card, song-video skill | `qwen4-splash` | as `card` | inferred from `card`; Cold Peace and Chance were written by `qwen38-mlx`. Confirm on the next video batch |
 | `card-small` | one small `diff` card while Andrew waits | `qwen-coder-next-mlx6` | `mlx_lm.server`, Qwen3-Coder-Next 80B MoE MLX 6-bit (60 GB) | study 12 Nov: fastest on small diffs, OOM on long histories. Probably beaten by `card` now: to measure |
 | `reasoning` | a card that is not dictated, needs design | `qwen38-splash-think` | splash, the `card` weights with reasoning on | `cron` x3 on 3 Dec: 3/3, hidden 89/84/89 (gpt-oss 75-86), 307-339 s (gpt-oss ~85 s); promoted by Andrew trading ~4 min per card for quality |
 | `agent` | OpenCode / Qwen Code with tool calls | `gpt-oss-120b-gguf-128k` | `llama-server`, gpt-oss-120b MXFP4 GGUF (63 GB) | `mlx_lm.server` cannot parse agent tool calls. Splash not tried with an agent yet |
@@ -46,6 +46,7 @@ weights: those live only in `models.toml` and here. `MODEL=name` is for studies 
 | 3 Dec 2026 | card | `qwen38-mlx` -> `qwen38-splash` | same weights, new engine. bench: decode 82 against 16 tok/s on code, prefill 2x; study `runs/study-20261203-1604`: 10/10, 9 identical, median 84 s against 326 s, 26.6 against 67 min |
 | 3 Dec 2026 | reasoning | `gpt-oss-120b-gguf-128k` -> `qwen38-splash-think` | `cron` x3: hidden 89/84/89 against 75-86; 320 s median against ~85 s, 20 s over the 300 s criterion; Andrew chose quality |
 | 3 Dec 2026 | scene | new role -> `qwen38-splash` | split from `card` so video scenes can move on their own; same evidence as `card` |
+| 4 Dec 2026 | card, scene | `qwen38-splash` -> `qwen4-splash` | new model (Qwen4-35B-A3B, out 3 Dec) on splash 1.7.6. Study: 10/10, 9 identical, 11.1 against 26.6 min. Bench: decode on code 211 against 79 tok/s, prefill at 12k 2,243 against 261 tok/s. Splash 1.7.6 measured qwen38 4-15% slower than 1.7.5 (one run each) |
 
 ## Open tests (the weekly mandate: faster tools, then bigger weights)
 

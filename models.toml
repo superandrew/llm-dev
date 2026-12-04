@@ -4,8 +4,8 @@ host = "127.0.0.1"
 
 # Which model does which job. Change a role only after bin/study confirms it (docs/ROUTING.md).
 [roles]
-card = "qwen38-splash"
-scene = "qwen38-splash"  # a video scene (three.js/GLSL) from a dictated card
+card = "qwen4-splash"
+scene = "qwen4-splash"  # a video scene (three.js/GLSL) from a dictated card
 card-small = "qwen-coder-next-mlx6"
 reasoning = "qwen38-splash-think"
 agent = "gpt-oss-120b-gguf-128k"
@@ -128,3 +128,21 @@ model = "local/qwen38-splash-think"
 ctx = 65536
 port = 8094
 args = ["--model-dir", "~/models/mlx/Qwen3.8-27B-MLX-4bit", "--language-only", "--idle-release", "off", "--no-webui"]
+
+# Roles card and scene since 4 Dec (docs/ROUTING.md): Qwen4-35B-A3B (MoE, ~3B active) on splash >= 1.7.6, with its
+# RadixArk DFlash2 draft (downloaded by splash). Without and with reasoning.
+[models.qwen4-splash]
+backend = "splash"
+model = "local/qwen4-splash"
+ctx = 65536
+port = 8095
+source = "mlx-community/Qwen4-35B-A3B-4bit"
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-4bit", "--language-only", "--reasoning-effort", "none", "--idle-release", "off", "--no-webui"]
+
+[models.qwen4-splash-think]
+backend = "splash"
+model = "local/qwen4-splash-think"
+ctx = 65536
+port = 8096
+source = "mlx-community/Qwen4-35B-A3B-4bit"
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-4bit", "--language-only", "--idle-release", "off", "--no-webui"]

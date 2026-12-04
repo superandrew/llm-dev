@@ -103,6 +103,15 @@ speculative decoding (ngram) and big batches gave nothing; Ollama slowest, timed
 `bin/batch` default is the role `card` (`bin/llm which card`); roles and their log are in
 `docs/ROUTING.md`.
 
+## State (2026-12-04)
+
+- **Qwen4-35B-A3B** (Qwen, open weights 3 Dec; MoE, ~3B active) on **splash 1.7.6**:
+  roles `card` and `scene` since 4 Dec. Study `runs/study-20261204-1003`: 10/10 green, 9
+  identical to landed, 11.1 min for the 10 cards (qwen38-splash 26.6, qwen38-mlx 67). Bench:
+  decode on code 211 tok/s, prefill at 12k 2,243 tok/s. Weights `~/models/mlx/Qwen4-35B-A3B-4bit`
+  (32 GB, with vision), draft RadixArk/Qwen4-35B-A3B-Dflash2 in the HF cache (splash does not
+  fetch a draft for `--model-dir`: download it first). Reasoning test on `cron` in progress.
+
 ## State (2026-12-03)
 
 - llm-dev is Andrew's main project: the engine with which local models build StudioPilot and
