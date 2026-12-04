@@ -34,6 +34,10 @@ justify it; this file says what was measured, under which conditions, and how fa
   0.3356 against 0.0432 for its dynamic 4-bit (not verified by us).
 - **F4, eval is one task.** `cron` is one open-ended task with 89 hidden tests. It measures
   designing a small parser, not a codebase change.
+- **F6, reasoning dropped between rounds.** Qwen4 runs with `preserve_thinking` on by default (model
+  card); Aider sends back only the answer: E8 run `152655` received 62k tokens in round 1 and sent
+  ~11k in round 2. Affects every model that needs more than one round.
+- **F7, agent output cap and timeout.** Qwen Code caps output at 32K by default (`DEFAULT_OUTPUT_TOKEN_LIMIT=32e3`), treats `finish_reason=length` as a failure and resends the whole request; in run `222638` the same 18,060-token request went out 9 times, the first cut at 16,000 output tokens. OpenCode left run `221944` after one 29,455-token answer without writing the file. `agent_command` set neither limit nor timeout. Fixed by card 027.
 - **F5, sampling recorded nowhere.** `meta.json` does not record engine version, model args,
   sampling or thermal state: they are reconstructed from git and logs. To fix (card 026).
 
@@ -51,10 +55,20 @@ justify it; this file says what was measured, under which conditions, and how fa
 | E8 | 4 Dec | reasoning: Qwen4 4-bit thinking, model sampling, no cap, ctx 262K | F3; criterion: as E1 (3/3, median hidden >= 89/89), time compared with E7; 8-bit and Unsloth downloads running in parallel (disk, network) | 3/3, hidden 76/84/89, 1,038 / 1,017 / 566 s, 2-4 rounds, 58-110k tokens written (`runs/20261204-1526*`, `-1544*`, `-1601*`); 98-135 tok/s | rejects (median 84 < 89). Removing F1 and F2 raised it from 61/64/89 (E6) but not to the 27B; F3 still open |
 | E9 | planned | as E8 with Qwen4 MLX 8-bit (`qwen4-8bit-splash-think`) | removes most of F3 | | |
 | E10 | planned | as E8 with Unsloth dynamic MLX 4-bit | removes F3 at 4-bit size; download blocked by the session's permission check, waiting for Andrew; splash support unknown | | |
+| E12 | 4 Dec | reasoning at reference fidelity: Qwen4 MLX 8-bit (`qwen4-8bit-fidelity-think`), `--kv-format bf16`, `--cached-states exact`, effort absent (template default `high`) | removes F3 mostly and splash's int8 KV and int8 restored DeltaNet states (splash help: "a restored state can differ at near ties"; Aider rounds restore them). Still: Aider strips reasoning between rounds while Qwen4 defaults to `preserve_thinking` (F6). Model sampling, no cap, ctx 262K, splash 1.7.6. Criterion (set before): 3/3, median hidden >= 89/89. If it passes, remove one factor at a time | 3/3 green, hidden 88/64/63, 155/267/261 s, one round each, 12-20k tokens written (E8: 58-110k, 2-4 rounds) (`runs/20261204-212321*`, `-212557*`, `-213025*`). Day rule with `*/2` right in run 1 (only miss: `13 * fri` gave the 13th, not Friday 2nd). Runs 2-3: plain bugs in `next_run` (off-by-one minutes, no 8-year limit) that the 3 visible tests do not catch; the model cannot run its own code under Aider | rejects (median 64 < 89). Fidelity settings did not close the gap; faster and shorter reasoning than E8. Next: E13, same server with an agent harness (Qwen Code) |
+| E13 | 4-5 Dec night | harness: do agents (Qwen Code, OpenCode) beat Aider on `cron`? Models: `qwen4-8bit-fidelity-think`, `qwen4-ud4-fidelity-think` (Unsloth, replaces E10), `qwen38-splash-think` | `bin/llm eval cron --harness qwen|opencode` x3 each (8-bit: the 2 smoke runs of the evening count), timeout 2400 s, model sampling (splash defaults; agents may send their own: to check in the logs), GGUF download in parallel; script `state/night-20261204.sh`, log `state/night-20261204.log`. Smoke: 8-bit + Qwen Code 87/89 in 837 s (2 provider retries ~10 min). Criterion (set before): per model and harness, median hidden and time vs its Aider runs (E7, E8, E12); a harness wins if its median is higher on 2 of 3 models | first attempt stopped 23:1x: runs `20261204-221944-cron` (opencode) and `20261204-222638-cron` (qwen) are **invalid**, client faults (F7), and the interrupted qwen run 2 too. Valid: opencode 89/89 in 253 s (`221531`); smoke runs 87/89 qwen 837 s, 89/89 opencode 1,375 s, also under the default limits | restarted after card 027 |
+| E14 | planned (after the night run) | engines with drafts: Qwen4 GGUF on llama.cpp with its built-in MTP (`--spec-type draft-mtp --spec-draft-n-max 3`, HF blog: +22% on Apple Silicon, their claim) and Ollama with a draft, against splash + DFlash2 | needs the Qwen4 GGUF download (ask Andrew first, `bin/llm fit` before); same weights size class (Q4_K_M or Q6_K) | | |
 | E11 | planned | `card`: greedy vs Qwen's non-thinking sampling (temp 0.7, top_p 0.8, presence 1.5) on the 10-card study | production stays greedy until then (`--sampling-default temperature=0`) | | |
 
 ## Observations (descriptive, not experiments)
 
+- E8 failures, read on 4 Dec evening (hidden tests rerun on each run's diff): both runs under
+  89 fail `matches_8`, `next_17`, `next_18`, the day rule with `*/2`. The card says a field that
+  starts with `*` does not count; Qwen4 reasoned for tens of thousands of tokens (62k in round 1
+  of `152655`) and chose "restricted = set is not the full range" against the text. The 27B (E7)
+  read it literally in a few lines. Other misses are plain bugs (day 0 in date arithmetic,
+  10 tests in `152655`; `5/20` and `@hourly` in `154414`). Qwen4 needs 2-4 Aider rounds, the 27B
+  one. Hypothesis: the gap is spec-following on an odd sentence, not ability to design.
 - Speed on splash follows how predictable the text is: tokens accepted per draft cycle in the
   splash logs (4 Dec, few requests). Qwen4: code 8-14 per cycle, 240-360 tok/s; reasoning greedy
   3.5-5.5, 135-190; reasoning sampled 2.7-4.0, 88-131. qwen38: greedy 5.4-6.0, 59-62; sampled

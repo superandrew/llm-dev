@@ -162,3 +162,38 @@ ctx = 262144
 port = 8098
 source = "unsloth/Qwen4-35B-A3B-MLX-4bit"
 args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-UD-MLX-4bit", "--language-only", "--idle-release", "off", "--no-webui"]
+
+# E12 (4 Dec): Qwen4 at reference fidelity: 8-bit weights, bf16 KV, exact cached recurrent states.
+[models.qwen4-8bit-fidelity-think]
+backend = "splash"
+model = "local/qwen4-8bit-fidelity-think"
+ctx = 262144
+port = 8099
+source = "mlx-community/Qwen4-35B-A3B-8bit"
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-8bit", "--language-only", "--idle-release", "off", "--no-webui", "--kv-format", "bf16", "--cached-states", "exact"]
+
+# E13 (4 Dec night): Unsloth dynamic 4-bit at the same fidelity settings as qwen4-8bit-fidelity-think.
+[models.qwen4-ud4-fidelity-think]
+backend = "splash"
+model = "local/qwen4-ud4-fidelity-think"
+ctx = 262144
+port = 8100
+source = "unsloth/Qwen4-35B-A3B-MLX-4bit"
+args = ["--model-dir", "~/models/mlx/Qwen4-35B-A3B-UD-MLX-4bit", "--language-only", "--idle-release", "off", "--no-webui", "--kv-format", "bf16", "--cached-states", "exact"]
+
+# E14: Qwen4 GGUF on llama.cpp, with and without its built-in MTP draft; Qwen's thinking sampling.
+[models.qwen4-gguf-q4km]
+backend = "llama"
+model = "~/models/gguf/Qwen4-35B-A3B/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
+ctx = 262144
+port = 8101
+source = "ggml-org/Qwen4-35B-A3B-GGUF"
+args = ["-ngl", "99", "-np", "1", "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0"]
+
+[models.qwen4-gguf-q4km-mtp]
+backend = "llama"
+model = "~/models/gguf/Qwen4-35B-A3B/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
+ctx = 262144
+port = 8102
+source = "ggml-org/Qwen4-35B-A3B-GGUF"
+args = ["-ngl", "99", "-np", "1", "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0", "--spec-type", "draft-mtp", "--spec-draft-n-max", "3", "-md", "/Users/superandrew/models/gguf/Qwen4-35B-A3B/mtp-Qwen4-35B-A3B-Q8_0.gguf"]

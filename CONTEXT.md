@@ -122,7 +122,7 @@ Read `docs/EXPERIMENTS.md` first: every measure of 3-4 Dec is there with its con
 - **Downloads** (were running at handoff, may have stopped with the session): 8-bit into
   `~/models/mlx/Qwen4-35B-A3B-8bit` (8 of 12 shards), Unsloth into
   `~/models/mlx/Qwen4-35B-A3B-UD-MLX-4bit` (3 of 7). Check `pgrep -fl "hf download"`; resume with
-  `HF_XET_HIGH_PERFORMANCE=1 hf download REPO --local-dir DIR` (hf next to mlx_lm.server; Andrew
+  `HF_XET_HIGH_PERFORMANCE=1 hf download REPO --local-dir DIR` (hf: `~/.local/bin/hf`, a symlink to mlx-lm's `/opt/homebrew/opt/mlx-lm/libexec/bin/hf`; Andrew
   is logged in). Verify every shard of `model.safetensors.index.json` exists before a run.
 - **Production:** `card`/`scene` = `qwen4-splash`, greedy pinned with `--sampling-default
   temperature=0` until E11; `reasoning` = `qwen38-splash-think` until E9/E10.
@@ -177,8 +177,6 @@ Read `docs/EXPERIMENTS.md` first: every measure of 3-4 Dec is there with its con
 - Correction: the "empty file" reds of Qwen (061, 064) were a Metal out-of-memory of
   `mlx_lm.server` (Aider's history grew to ~160k tokens; nothing caps it on MLX), not a
   format trap. The fence trap with `whole` is real (071).
-- Night runs: the Mac's power strip is switched off by an automation at night; unplug it from
-  that strip before a long run.
 
 ## Open questions for the best setup
 
