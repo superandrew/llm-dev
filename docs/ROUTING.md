@@ -12,7 +12,7 @@ production by changing one line of `[roles]`.
 
 | Role | Job | Model | Engine and weights | Evidence |
 |---|---|---|---|---|
-| `card` | a short card (cause, names, tests; `SUPERVISOR.md`): StudioPilot, llm-dev itself. Evidence below is on dictated cards | `qwen4-splash` | splash 1.7.6, Qwen4-35B-A3B MoE (~3B active) MLX 4-bit (32 GB) + RadixArk DFlash2 draft (0.8 GB) | study 4 Dec `runs/study-20261204-1003`: 10/10 green, 9 identical to landed, 11.1 min for 10 cards (qwen38-splash 26.6); bench: decode 211 tok/s on code, prefill 2,243 tok/s at 12k |
+| `card` | a short card (cause, names, tests; `SUPERVISOR.md`): StudioPilot, llm-dev itself. Evidence below predates short cards | `qwen4-splash` | splash 1.7.6, Qwen4-35B-A3B MoE (~3B active) MLX 4-bit (32 GB) + RadixArk DFlash2 draft (0.8 GB) | study 4 Dec `runs/study-20261204-1003`: 10/10 green, 9 identical to landed, 11.1 min for 10 cards (qwen38-splash 26.6); bench: decode 211 tok/s on code, prefill 2,243 tok/s at 12k |
 | `scene` | a video scene (three.js/GLSL) from a card, song-video skill | `qwen4-splash` | as `card` | inferred from `card`; Cold Peace and Chance were written by `qwen38-mlx`. Confirm on the next video batch |
 | `card-small` | one small `diff` card while Andrew waits | `qwen-coder-next-mlx6` | `mlx_lm.server`, Qwen3-Coder-Next 80B MoE MLX 6-bit (60 GB) | study 12 Nov: fastest on small diffs, OOM on long histories. Probably beaten by `card` now: to measure |
 | `reasoning` | a card that leaves a design choice | `qwen38-splash-think` | splash, the `card` weights with reasoning on | `cron` x3 on 3 Dec: 3/3, hidden 89/84/89 (gpt-oss 75-86), 307-339 s (gpt-oss ~85 s); promoted by Andrew trading ~4 min per card for quality |
@@ -84,8 +84,8 @@ A faster engine is spent on quality: reasoning on, or bigger weights.
    (`--sampling-default temperature=0.6`) on both, judged on time to green.
    **Withdrawn (4 Dec):** "Qwen4 designs worse" rested on runs that were greedy, capped and
    on a uniform 4-bit quantization: see `docs/EXPERIMENTS.md` E3-E6 (invalid) and E8-E10
-   (the fair tests). `reasoning` stays on `qwen38-splash-think` only until they end. Watch `card` and `scene` batches for cards that are
-   less dictated; if they go red, point `scene` (or `card`) back to `qwen38-splash`.
+   (the fair tests). `reasoning` stays on `qwen38-splash-think` only until they end. Watch `card` and `scene` batches of short cards;
+   if they go red, point `scene` (or `card`) back to `qwen38-splash`.
 2. **Splash with an agent.** OpenCode on `qwen38-splash`, `durations` eval x3. Criterion: 3/3 and
    median under the 109 s of OpenCode on `llama-server`. If it passes, `agent` moves too.
 3. **Bigger weights on splash** (download, ask first; `bin/llm fit` first). Candidates splash

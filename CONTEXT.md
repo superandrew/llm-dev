@@ -19,7 +19,7 @@ He prefers usable speed over a smarter model that is too slow.
 
 | Role | Who | Does |
 |---|---|---|
-| Supervisor (S) | Claude (Claude Code / desktop chat with device access), sometimes Codex | designs, writes cards with dictated code and tests, launches `bin/batch`, reviews diffs, tries tools in Live |
+| Supervisor (S) | Claude (Claude Code / desktop chat with device access), sometimes Codex | designs, turns specs into short cards, writes delicate code itself, launches `bin/batch`, reviews diffs, tries tools in Live |
 | Worker (Q) | local model through Aider | writes the code of one card |
 | Andrew (A) | human | listens, presses play, reviews, decides |
 
@@ -114,12 +114,11 @@ speculative decoding (ngram) and big batches gave nothing; Ollama slowest, timed
   between rounds, F6), uniform 4-bit weights (F3), int8 KV/states, agents' 32K output cap (F7). Register: `docs/EXPERIMENTS.md` E8-E14.
 - **Agents fixed** (commit a5c09a3, written by qwen4-splash from a short card): output cap 131072, request timeout 1 h, in meta.json.
   First valid agent runs on Qwen4 8-bit: OpenCode 89/89 (twice), Qwen Code 87/89. With Aider: median 64-84.
-- **Running at handoff:** a smoke test, one `cron` run per agent on `qwen4-8bit-fidelity-think` (started from the session, may die
-  with it: check `bin/gpu status`, `ls -t runs | head`). Then relaunch the night: `nohup bin/gpu run night -- zsh
-  state/night-20261204.sh > state/night-20261204.log 2>&1 &` (E13 agents x 3 models, then E14 llama.cpp + MTP; GGUF is downloaded).
-- **Decided with Andrew:** no more dictated code. Either Claude writes small/delicate code itself, or the local model gets a short card
-  (goal, cause, names, acceptance tests). `SUPERVISOR.md` 'Writing cards' rewritten on 4 Dec; `AGENTS.md` rule 1 says it too.
-  Not yet: the 10-card study measures dictated cards only, and the song-video skill and StudioPilot `EXCHANGE.md` still dictate.
+- **Smoke done** (8-bit, card 027 limits): Qwen Code 89/89 in 747 s, OpenCode 89/89 in 455 s. **Night relaunched** 23:30
+  (`state/night-20261204.log`, E13 agents x 3 models, then E14 llama.cpp + MTP; the aborted first try is `night-20261204-aborted.log`).
+- **Decided with Andrew:** projects give llm-dev a spec (`WORKSHOP.md`); llm-dev turns it into short cards (cause, names,
+  tests; `SUPERVISOR.md`) or Claude writes small/delicate code itself. The song-video skill now writes specs. To do: the
+  10-card study on short cards; StudioPilot docs point to `WORKSHOP.md`.
 - **Next, Andrew's redesign:** llm-dev becomes a general tool to build any software, with no StudioPilot or video content inside:
   Workshop (runs cards), Lab (tries model x engine x harness x settings), Rules (cards, measuring, promotion). Claude Code via
   `splash claude` is one more harness to try. New rule: a result that contradicts public benchmarks means 'suspect setup', check

@@ -44,8 +44,7 @@ Models are named only in `models.toml` `[roles]` and `docs/ROUTING.md`; this fil
 
 ## Writing cards
 
-Cards no longer dictate code (decided with Andrew, 4 Dec 2026): a card that spells out every
-line costs the supervisor about as much as writing the code. For each piece of work choose one:
+Cards come from a spec (`WORKSHOP.md`). For each piece of work choose one:
 
 - **Write it yourself** when it is a few lines, when it is delicate (processes and kill, data
   loss, concurrency, a subtle rule), or when the card would end up spelling out the lines anyway.
@@ -67,13 +66,13 @@ A short card has four parts. Model: `cards/027-agent-limits.md`.
 
 When a short card goes red, read why before running it again. A misunderstanding means the card
 was ambiguous: fix that sentence and run once more. If it fails on the same point twice, write
-that part yourself; do not turn the card into dictation.
+that part yourself.
 
 Which role runs it: `card` when the design is settled in the card; `reasoning` when the card leaves
 a choice (an algorithm, edge cases); an agent harness when the work needs running the code to get
 it right. Measured so far: one short card, 027, on `card`, green first try in 27 s
 (`runs/20261204-230849-027`). One card is a signal, not a measure: the 10-card study (`bin/study`)
-was run on dictated cards only.
+must be redone on short cards.
 
 Front matter and the traps of Aider:
 
@@ -109,7 +108,7 @@ Measured in November 2026 (see the README for the numbers):
 - `qwen38-mlx`: the same weights on `mlx_lm.server`, fallback (27B dense, MLX 4-bit, 15 GB,
   thinking off). Measured on 10 real cards with `bin/study`: `docs/STUDY-2026-11.md`.
 - `qwen-coder-next-mlx6`: fast fallback for one small `diff` card.
-- `gpt-oss-120b-gguf` / `-128k`: cards that are not dictated (MoE, about 5B active parameters,
+- `gpt-oss-120b-gguf` / `-128k`: cards that need design (MoE, about 5B active parameters,
   37 tokens/s), and the model for agents. Context 64k / 128k.
 - Agents need `llama-server`: `mlx_lm.server` cannot parse Qwen3-Coder tool calls, so agents stop
   at their first step on MLX. The Qwen3-Coder-Next GGUF was deleted on 12 Nov (`bin/llm pull

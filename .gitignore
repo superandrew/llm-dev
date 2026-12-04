@@ -6,3 +6,4 @@ runs/
 !.aider.model.settings.yml
 .DS_Store
 .claude/
+work/

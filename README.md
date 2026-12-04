@@ -53,7 +53,7 @@ for which model does which job.
   other id. A local weights folder goes in `args` after `--model-dir` (`~` expanded). The draft
   is downloaded by splash on first start into the Hugging Face cache.
 - Fast fallback for one small `diff` card: `qwen-coder-next-mlx6` (Qwen3-Coder-Next 80B, MLX
-  6-bit, 60 GB). Cards that are not dictated: `gpt-oss-120b-gguf` (MXFP4 as released, 63 GB,
+  6-bit, 60 GB). Cards that need design: `gpt-oss-120b-gguf` (MXFP4 as released, 63 GB,
   `llama-server`; `-128k` for a 128k context).
 - Weights kept on disk (12 Nov): only these three. The other `models.toml` entries (Qwen3-Coder-Next
   4-bit and GGUF, gpt-oss on MLX, Qwen3.6) were deleted; `bin/llm pull` brings them back.
