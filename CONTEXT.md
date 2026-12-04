@@ -108,6 +108,23 @@ speculative decoding (ngram) and big batches gave nothing; Ollama slowest, timed
 `bin/batch` default is the role `card` (`bin/llm which card`); roles and their log are in
 `docs/ROUTING.md`.
 
+## State (2026-12-04, 23:20): handoff, read first
+
+- **Why Qwen4 looked worse than Qwen3.8 on design:** our setup, not the model. Aider (no tool use, drops reasoning
+  between rounds, F6), uniform 4-bit weights (F3), int8 KV/states, agents' 32K output cap (F7). Register: `docs/EXPERIMENTS.md` E8-E14.
+- **Agents fixed** (commit a5c09a3, written by qwen4-splash from a short card): output cap 131072, request timeout 1 h, in meta.json.
+  First valid agent runs on Qwen4 8-bit: OpenCode 89/89 (twice), Qwen Code 87/89. With Aider: median 64-84.
+- **Running at handoff:** a smoke test, one `cron` run per agent on `qwen4-8bit-fidelity-think` (started from the session, may die
+  with it: check `bin/gpu status`, `ls -t runs | head`). Then relaunch the night: `nohup bin/gpu run night -- zsh
+  state/night-20261204.sh > state/night-20261204.log 2>&1 &` (E13 agents x 3 models, then E14 llama.cpp + MTP; GGUF is downloaded).
+- **Decided with Andrew:** no more dictated code. Either Claude writes small/delicate code itself, or the local model gets a short card
+  (goal, cause, names, acceptance tests). `SUPERVISOR.md` 'Writing cards' still pushes dictation (lines from 3 Nov): to rewrite.
+- **Next, Andrew's redesign:** llm-dev becomes a general tool to build any software, with no StudioPilot or video content inside:
+  Workshop (runs cards), Lab (tries model x engine x harness x settings), Rules (cards, measuring, promotion). Claude Code via
+  `splash claude` is one more harness to try. New rule: a result that contradicts public benchmarks means 'suspect setup', check
+  sampling, template/reasoning, quantization, output limits/timeouts, harness before any verdict.
+- **Talking to Andrew:** result in one line, then a small table. No walls of text, no card numbers without saying what they do.
+
 ## State (2026-12-04, evening): handoff
 
 Read `docs/EXPERIMENTS.md` first: every measure of 3-4 Dec is there with its conditions and verdict.
