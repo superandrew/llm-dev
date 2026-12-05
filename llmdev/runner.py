@@ -181,6 +181,9 @@ def aider_command(
 ) -> tuple[list[str], dict]:
     """Build the aider command and environment."""
     model_str, env = aider_model(m, base_url)
+    # --yes-always also answers yes to "Open URL for more info?" (token limit hit), which
+    # opened a browser tab on Andrew's Mac; webbrowser runs $BROWSER, and `true` does nothing.
+    env["BROWSER"] = "true"
 
     cmd = [
         "aider",

@@ -208,6 +208,14 @@ class TestAiderCommand(unittest.TestCase):
         self.assertIn("--auto-test", cmd)
         self.assertIn("--message", cmd)
 
+    def test_aider_command_never_opens_a_browser(self):
+        from llmdev.registry import Model
+        card = Card(path="cards/001.md", id="001", title="Test", edit=("f.py",), read=(),
+                    checks=("true",), commit="feat: test")
+        m = Model(name="t", backend="splash", model="local/x", ctx=4096, port=8094)
+        _, env = aider_command(card, m, "http://x/v1", "h.md")
+        self.assertEqual(env["BROWSER"], "true")
+
     def test_aider_command_llama(self):
         from llmdev.registry import Model
         card = Card(
