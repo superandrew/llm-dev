@@ -13,7 +13,7 @@ usage: llm-dev <command> [options]        llm-dev <command> -h for its options
 
 Follow the work
   list                tasks, newest last
-  watch [TASK]        live view (default: the task at work, then the queue)
+  watch [TASK]        live view (default: the task at work, then waiting tasks)
   stats               all tasks: time, outcome, local and frontier tokens
 
 TASK is the full id or its first characters; status, wait and events default to the newest task
@@ -150,6 +150,12 @@ def main(argv=None):
                                   "allowed_paths": "optional repository-relative patterns",
                                   "protected_paths": "additional repository-relative patterns to protect; agent instructions are already protected"},
                       "flow": ["submit", "status/wait/events", "review", "apply"],
+                      "scheduling": {
+                          "queued": "Task accepted and pending dispatch",
+                          "waiting_for_resource": "Task waiting for the shared execution slot",
+                          "order": "Start order can differ from submission order",
+                          "follow": "Use status or wait with the task ID returned by submit"
+                      },
                       "questions": "Returned as needs_input with specific questions when reported by the worker",
                       "guarantees": ["source unchanged until explicit apply", "frozen inputs",
                                      "passing checks does not mean approved", "unknown consumption is null"],
