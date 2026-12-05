@@ -1,0 +1,236 @@
+"""Human views of tasks: a live view of one task and a table of all of them.
+
+Read only: these functions never start, stop or change a task.
+"""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+
+from . import config, engine, runtimes, store
+
+ACTIVE = {"queued", "waiting_for_resource", "preparing", "starting_model", "running", "checking", "finalizing"}
+
+
+def _tasks(root=None):
+    base = Path(root or config.state_root()) / "tasks"
+    rows = []
+    for path in base.glob("*/task.json"):
+        try:
+            rows.append(engine.status(path.parent.name, root))
+        except (OSError, ValueError):
+            pass
+    return sorted(rows, key=lambda t: t.get("created_at", ""))
+
+
+def pick(root=None):
+    """The newest active task, else the newest task."""
+    rows = _tasks(root)
+    if not rows:
+        raise ValueError("No tasks in " + str(Path(root or config.state_root()) / "tasks"))
+    active = [t for t in rows if t.get("status") in ACTIVE]
+    return (active or rows)[-1]["id"]
+
+
+def _lines(path, limit=200_000):
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, os.path.getsize(path) - limit))
+            return f.read().decode(errors="replace").splitlines()
+    except OSError:
+        return []
+
+
+def _seconds(t):
+    if t.get("execution_s") is not None:
+        return t["execution_s"]
+    try:
+        start = datetime.fromisoformat(t["created_at"])
+        end = datetime.fromisoformat(t["finished_at"]) if t.get("finished_at") else (
+            datetime.now(timezone.utc) if t.get("status") in ACTIVE else datetime.fromisoformat(t["updated_at"]))
+        return (end - start).total_seconds()
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def local_tokens(folder):
+    """Server-reported tokens of the task-owned model server, or None when not observable."""
+    try:
+        profile = store.read(folder / "profile.json")
+        obs = runtimes.observations(folder, profile)
+    except (OSError, ValueError, KeyError):
+        return None
+    if obs.get("availability") != "server_reported":
+        return None
+    return dict(obs["totals"], requests=len(obs["requests"]),
+                complete=obs["request_coverage"]["complete"],
+                decode_tps=obs["decode_tps"][-1] if obs["decode_tps"] else None)
+
+
+def agent_steps(folder, keep=12):
+    """Last actions of the worker, from structured harness logs; raw lines otherwise."""
+    ws = str(folder / "workspace") + "/"
+    out = []
+    for line in _lines(folder / "worker.log"):
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            if line.strip():
+                out.append(line.strip()[:140])
+            continue
+        if not isinstance(ev, dict):
+            continue
+        part = ev.get("part") or {}
+        when = datetime.fromtimestamp(ev.get("timestamp", 0) / 1000).strftime("%H:%M:%S") if ev.get("timestamp") else "        "
+        if ev.get("type") == "tool_use":
+            st = part.get("state") or {}
+            arg = st.get("input") or {}
+            what = next((arg[k] for k in ("filePath", "command", "pattern", "path") if arg.get(k)), "")
+            what = str(what).replace(ws, "").replace("\n", " ")
+            out.append(f"{when}  {part.get('tool', '?'):<6} {what[:100]}  [{st.get('status', '')}]")
+        elif ev.get("type") == "text" and str(part.get("text", "")).strip():
+            out.append(f"{when}  says   " + part["text"].strip().replace("\n", " ")[:110])
+    return out[-keep:]
+
+
+def changed_files(folder):
+    ws = folder / "workspace"
+    if not (ws / ".git").exists():
+        return None
+    diff = subprocess.run(["git", "-C", str(ws), "diff", "--stat", "HEAD"], capture_output=True, text=True).stdout.strip()
+    new = subprocess.run(["git", "-C", str(ws), "ls-files", "--others", "--exclude-standard"],
+                         capture_output=True, text=True).stdout.split()
+    return {"diff": diff, "new": new}
+
+
+def _clock(iso):
+    try:
+        return datetime.fromisoformat(iso).astimezone().strftime("%H:%M:%S")
+    except (TypeError, ValueError):
+        return "?"
+
+
+def _dur(s):
+    if s is None:
+        return "-"
+    s = int(s)
+    return f"{s // 3600}h{s % 3600 // 60:02d}m" if s >= 3600 else f"{s // 60}m{s % 60:02d}s"
+
+
+def _n(v):
+    return "-" if v is None else f"{v:,}"
+
+
+def render(task_id, root=None):
+    folder = engine.task_dir(task_id, root)
+    t = engine.status(task_id, root)
+    out = []
+    att = (t.get("attempts") or [{}])[-1]
+    out.append(f"LLM-DEV  {datetime.now():%H:%M:%S}  task {task_id[:8]}  {t.get('status', '?').upper()}"
+               f"  attempt {att.get('attempt', '-')}  elapsed {_dur(_seconds(t))}")
+    out.append(f"repo   {t.get('source_repo', '?')} @ {str(t.get('base_commit', ''))[:8]}")
+    out.append("goal   " + (t.get("goal") or "").replace("\n", " ")[:240])
+    out.append("-- steps")
+    events = []
+    for line in _lines(folder / "events.jsonl"):
+        try:
+            events.append(json.loads(line))
+        except ValueError:
+            pass
+    for e in events[-6:]:
+        extra = e.get("status") or e.get("attempt") or ""
+        out.append(f"   {_clock(e.get('time'))}  {e.get('kind')} {extra}")
+    files = changed_files(folder)
+    out.append("-- files changed")
+    if files is None:
+        out.append("   workspace not available")
+    else:
+        out.append("   " + (files["diff"].replace("\n", "\n   ") if files["diff"] else "none yet"))
+        if files["new"]:
+            out.append("   new: " + " ".join(files["new"]))
+    out.append("-- worker")
+    out.extend("   " + s for s in agent_steps(folder) or ["nothing yet"])
+    tok = local_tokens(folder)
+    out.append("-- local model tokens (server-reported)")
+    if tok:
+        out.append(f"   requests {tok['requests']}  prompt {_n(tok['prompt_tokens'])} (cached {_n(tok['cached_prompt_tokens'])},"
+                   f" new {_n(tok['uncached_prompt_tokens'])})  output {_n(tok['completion_tokens'])}"
+                   f"  last {tok['decode_tps'] or '-'} tok/s")
+    else:
+        out.append("   not observable (no task-owned server log)")
+    out.append("   frontier (supervisor) tokens: not measured by llm-dev")
+    if t.get("checks"):
+        ok = sum(1 for c in t["checks"] if c.get("returncode") == 0 or c.get("passed"))
+        out.append(f"-- checks  {ok}/{len(t['checks'])} passed")
+    if t.get("summary"):
+        out.append("-- worker summary: " + t["summary"][:300])
+    if t.get("status") not in ACTIVE:
+        out.append(f"== ended: {t.get('status')}   patch: {(t.get('artifacts') or {}).get('patch')}")
+    return "\n".join(out), t.get("status") in ACTIVE
+
+
+def watch(task_id=None, root=None, interval=3.0, once=False):
+    tty = sys.stdout.isatty() and not once
+    try:
+        while True:
+            text, active = render(task_id or pick(root), root)
+            if tty:
+                sys.stdout.write("\x1b[H\x1b[2J")
+            print(text, flush=True)
+            if once or not active:
+                return 0
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        return 0
+
+
+def stats(root=None):
+    rows = []
+    for t in _tasks(root):
+        folder = engine.task_dir(t["id"], root)
+        tok = local_tokens(folder)
+        rows.append({"id": t["id"], "created_at": t.get("created_at"), "repo": Path(t.get("source_repo", "?")).name,
+                     "status": t.get("status"), "attempts": len(t.get("attempts") or []),
+                     "seconds": _seconds(t), "checks_passed": t.get("checks_passed"),
+                     "approved": t.get("approved"), "local_tokens": tok,
+                     "supervisor_tokens": None, "goal": (t.get("goal") or "")[:200]})
+    done = [r for r in rows if r["status"] not in ACTIVE]
+    measured = [r["local_tokens"] for r in rows if r["local_tokens"]]
+    summary = {"tasks": len(rows), "finished": len(done),
+               "by_status": {s: sum(1 for r in rows if r["status"] == s) for s in sorted({r["status"] for r in rows})},
+               "checks_passed": sum(1 for r in done if r["checks_passed"]),
+               "approved": sum(1 for r in done if r["approved"]),
+               "worker_seconds": round(sum(r["seconds"] or 0 for r in rows)),
+               "local_tokens": {k: sum(m[k] for m in measured) for k in
+                                ("prompt_tokens", "cached_prompt_tokens", "uncached_prompt_tokens", "completion_tokens")}
+               if measured else None,
+               "local_tokens_tasks_measured": len(measured),
+               "supervisor_tokens": None,
+               "note": "Supervisor (frontier) tokens are not measured by llm-dev; no savings are claimed."}
+    return {"tasks": rows, "summary": summary}
+
+
+def render_stats(data):
+    out = [f"{'when':<11} {'task':<8} {'repo':<16} {'status':<15} {'att':>3} {'time':>7} {'checks':>6} {'ok':>3}"
+           f" {'prompt':>9} {'new':>8} {'output':>7}"]
+    for r in data["tasks"]:
+        tok = r["local_tokens"] or {}
+        when = datetime.fromisoformat(r["created_at"]).astimezone().strftime("%d/%m %H:%M") if r["created_at"] else "?"
+        out.append(f"{when:<11} {r['id'][:8]:<8} {r['repo'][:16]:<16} {str(r['status'])[:15]:<15} {r['attempts']:>3}"
+                   f" {_dur(r['seconds']):>7} {('yes' if r['checks_passed'] else 'no' if r['checks_passed'] is False else '-'):>6}"
+                   f" {('yes' if r['approved'] else '-'):>3} {_n(tok.get('prompt_tokens')):>9}"
+                   f" {_n(tok.get('uncached_prompt_tokens')):>8} {_n(tok.get('completion_tokens')):>7}")
+    s = data["summary"]
+    out.append("")
+    out.append(f"{s['tasks']} tasks, {s['finished']} finished: checks passed {s['checks_passed']}, approved {s['approved']};"
+               f" worker time {_dur(s['worker_seconds'])}")
+    out.append("by status: " + ", ".join(f"{k} {v}" for k, v in s["by_status"].items()))
+    if s["local_tokens"]:
+        lt = s["local_tokens"]
+        out.append(f"local tokens ({s['local_tokens_tasks_measured']} tasks measured): prompt {_n(lt['prompt_tokens'])}"
+                   f" (new {_n(lt['uncached_prompt_tokens'])}), output {_n(lt['completion_tokens'])}")
+    out.append(s["note"])
+    return "\n".join(out)

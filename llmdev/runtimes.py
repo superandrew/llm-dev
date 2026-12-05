@@ -77,8 +77,10 @@ def observations(folder, profile):
                              "cached_prompt_tokens": int(token[2].replace(",", "")),
                              "completion_tokens": int(token[3].replace(",", ""))})
     starts = len(re.findall(r"Started .*?request [0-9]+", text))
+    totals = {k: sum(r[k] for r in requests) for k in ("prompt_tokens", "cached_prompt_tokens", "completion_tokens")}
+    totals["uncached_prompt_tokens"] = totals["prompt_tokens"] - totals["cached_prompt_tokens"]
     return {"availability": "server_reported", "source": "task-owned Splash server.log",
-            "requests": requests,
+            "requests": requests, "totals": totals,
             "request_coverage": {"started": starts, "finished_with_tokens": len(requests),
                                  "complete": starts > 0 and starts == len(requests)},
             "decode_tps": [float(rate) for ttft, rate in matches],

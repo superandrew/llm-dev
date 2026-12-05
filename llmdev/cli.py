@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import time
 
-from . import config, engine, harnesses, store, resources
+from . import config, engine, harnesses, monitor, store, resources
 
 
 def main(argv=None):
@@ -27,6 +27,12 @@ def main(argv=None):
             q.add_argument("--details", action="store_true", help="Include full measurement records")
         if name == "wait":
             q.add_argument("--timeout", type=int, default=1800)
+    q = sub.add_parser("watch", help="Live view of a task (default: the newest active one)")
+    q.add_argument("task", nargs="?")
+    q.add_argument("--once", action="store_true", help="Print one frame and exit")
+    q.add_argument("--interval", type=float, default=3.0)
+    q = sub.add_parser("stats", help="Table of all tasks with time, outcome and local tokens")
+    q.add_argument("--json", action="store_true")
     q = sub.add_parser("review")
     q.add_argument("task")
     q.add_argument("--decision", choices=("approve", "reject"), required=True)
@@ -47,6 +53,12 @@ def main(argv=None):
     q = sub.add_parser("rollback")
     args = p.parse_args(argv)
     try:
+        if args.action == "watch":
+            return monitor.watch(args.task, args.state, args.interval, args.once)
+        if args.action == "stats":
+            data = monitor.stats(args.state)
+            print(json.dumps(data, ensure_ascii=False) if args.json else monitor.render_stats(data))
+            return 0
         if args.action == "configure-project":
             result = engine.configure_project(args.repo, args.check, args.setup)
         elif args.action == "resource":
@@ -119,7 +131,7 @@ def main(argv=None):
                 if isinstance(native, dict):
                     import statistics
                     native = dict(native)
-                    native.pop("requests", None)
+                    native.pop("requests", None)  # totals stay visible
                     for key in ("decode_tps", "ttft_s"):
                         values = native.pop(key, None)
                         if values:

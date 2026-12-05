@@ -13,6 +13,9 @@ source repository until a reviewed patch is explicitly applied.
 - Tests: python3 -B -m unittest discover -s tests -v.
 
 The installed entry point is llm-dev; llm-dev contract returns the public contract without reading this repository. Use doctor to inspect installed tools and the selected profile.
+To follow the work: llm-dev watch shows the newest active task live (files changed, worker actions,
+local model tokens); llm-dev stats lists all tasks with time, outcome and local tokens.
+Supervisor (frontier) tokens are not measured, so neither view claims savings.
 The default profile is provisional: it is not a claim of superiority or frontier token savings.
 
 ## Folder map
@@ -24,6 +27,7 @@ The default profile is provisional: it is not a claim of superiority or frontier
 | llmdev/harnesses.py | OpenCode, Qwen Code and Aider |
 | llmdev/runtimes.py | Local model lifecycle and identity checks |
 | llmdev/config.py | Complete execution profiles |
+| llmdev/monitor.py | Read-only views for humans: watch and stats |
 | models.toml | Model catalogue |
 | profiles.toml | Selected production execution profile |
 | state/tasks/ | Requests, frozen profiles, events, logs, patches and results |

@@ -224,6 +224,8 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(r["ttft_s"],[0.9])
         self.assertTrue(r["request_coverage"]["complete"])
         self.assertEqual(r["requests"][0]["prompt_tokens"],1000)
+        self.assertEqual(r["totals"],{"prompt_tokens":1000,"cached_prompt_tokens":400,
+                                      "completion_tokens":20,"uncached_prompt_tokens":600})
         self.assertIsNone(runtimes.observations(folder,{"model_spec":{"backend":"external"}})["decode_tps"])
 
     def test_terminal_state_is_not_visible_before_final_metrics(self):
@@ -286,3 +288,43 @@ class EngineTests(unittest.TestCase):
         for key in ("system_prompt", "model", "harness", "instructions_file"):
             with self.assertRaises(ValueError):
                 self.submit(**{key:"override"})
+
+    # Monitor: read-only human views; they report what was observed and never invent consumption.
+
+    def test_stats_and_watch_on_finished_task(self):
+        from llmdev import monitor
+        task=self.submit()
+        def worker(p,prompt,f,c):
+            (f/"worker.log").write_text(json.dumps({"type":"tool_use","timestamp":1_000_000,
+                "part":{"tool":"edit","state":{"status":"completed","input":{"filePath":str(f/"workspace/module.py")}}}})+"\n")
+            return self.worker(p,prompt,f,c)
+        self.work(task,worker)
+        data=monitor.stats(self.state)
+        self.assertEqual(data["summary"]["tasks"],1)
+        self.assertEqual(data["summary"]["checks_passed"],1)
+        self.assertIsNone(data["tasks"][0]["local_tokens"])
+        self.assertIsNone(data["summary"]["supervisor_tokens"])
+        self.assertIn("not measured",monitor.render_stats(data))
+        self.assertEqual(monitor.pick(self.state),task["id"])
+        text,active=monitor.render(task["id"],self.state)
+        self.assertFalse(active)
+        self.assertIn("AWAITING_REVIEW",text)
+        self.assertIn("not observable",text)
+
+    def test_watch_reads_live_worker_and_server_logs(self):
+        from llmdev import monitor
+        task=self.submit()
+        folder=engine.task_dir(task["id"],self.state)
+        store.update(folder,status="running",attempts=[{"attempt":1,"status":"running"}])
+        profile=store.read(folder/"profile.json");profile["model_spec"]["backend"]="splash"
+        store.atomic(folder/"profile.json",profile)
+        (folder/"server.log").write_text("Started · request 1\nDone · request 1 · input 2,000 · cached 500 · output 30 · TTFT 1.0s · 90.0 tok/s\n")
+        (folder/"worker.log").write_text(json.dumps({"type":"tool_use","timestamp":1_000_000,
+            "part":{"tool":"read","state":{"status":"completed","input":{"filePath":str(folder/"workspace/module.py")}}}})+"\nplain line\n")
+        text,active=monitor.render(task["id"],self.state)
+        self.assertTrue(active)
+        self.assertIn("read   module.py",text)
+        self.assertIn("plain line",text)
+        self.assertIn("prompt 2,000 (cached 500, new 1,500)  output 30",text)
+        self.assertEqual(monitor.stats(self.state)["summary"]["local_tokens"]["uncached_prompt_tokens"],1500)
+
