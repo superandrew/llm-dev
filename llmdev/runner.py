@@ -178,6 +178,7 @@ def aider_command(
     base_url: str,
     history_path: str,
     message: str | None = None,
+    read_agents: bool = True,
 ) -> tuple[list[str], dict]:
     """Build the aider command and environment."""
     model_str, env = aider_model(m, base_url)
@@ -198,11 +199,10 @@ def aider_command(
         cmd.extend(["--edit-format", card.edit_format])
 
     cmd.extend(BASE_FLAGS)
-    cmd.extend([
-        "--chat-history-file", history_path,
-        "--read", "AGENTS.md",
-        "--read", card.path,
-    ])
+    cmd.extend(["--chat-history-file", history_path])
+    if read_agents:  # the repository's rules for the worker, when it has them
+        cmd.extend(["--read", "AGENTS.md"])
+    cmd.extend(["--read", card.path])
 
     for r in card.read:
         cmd.extend(["--read", r])
@@ -301,7 +301,8 @@ def run_card(
         message = default_message(card)
         if extra:
             message += " " + extra
-        cmd, env = aider_command(card, m, base_url, history_path, message)
+        cmd, env = aider_command(card, m, base_url, history_path, message,
+                                 read_agents=os.path.exists(os.path.join(repo, "AGENTS.md")))
         settings = model_settings(m, aider_model(m, base_url)[0])
         if settings is not None:
             with open(os.path.join(run_dir, "model-settings.yml"), "w") as f:

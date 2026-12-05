@@ -208,6 +208,17 @@ class TestAiderCommand(unittest.TestCase):
         self.assertIn("--auto-test", cmd)
         self.assertIn("--message", cmd)
 
+    def test_aider_command_reads_agents_only_when_asked(self):
+        from llmdev.registry import Model
+        card = Card(path="cards/001.md", id="001", title="Test", edit=("f.py",), read=(),
+                    checks=("true",), commit="feat: test")
+        m = Model(name="t", backend="ollama", model="x", ctx=4096, port=11434)
+        with_rules, _ = aider_command(card, m, "http://x", "h.md")
+        without, _ = aider_command(card, m, "http://x", "h.md", read_agents=False)
+        self.assertIn("AGENTS.md", with_rules)
+        self.assertNotIn("AGENTS.md", without)
+        self.assertIn("cards/001.md", without)
+
     def test_aider_command_never_opens_a_browser(self):
         from llmdev.registry import Model
         card = Card(path="cards/001.md", id="001", title="Test", edit=("f.py",), read=(),
