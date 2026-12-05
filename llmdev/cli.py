@@ -14,7 +14,7 @@ usage: llm-dev <command> [options]        llm-dev <command> -h for its options
 Follow the work
   list                tasks, newest last
   watch [TASK]        live view (default: the task at work, then the queue)
-  stats               all tasks: time, outcome, local tokens
+  stats               all tasks: time, outcome, local and frontier tokens
 
 TASK is the full id or its first characters; status, wait and events default to the newest task
 
@@ -176,6 +176,9 @@ def main(argv=None):
             if not getattr(args, "details", False):
                 result["attempts"] = [dict(a, usage={k:v for k,v in a.get("usage", {}).items() if k != "raw"})
                                       for a in result.get("attempts", [])]
+                sup = result.get("supervisor_usage")
+                if isinstance(sup, dict) and "response_usage" in sup:
+                    result["supervisor_usage"] = {k: v for k, v in sup.items() if k != "response_usage"}
                 native = result.get("native_metrics")
                 if isinstance(native, dict):
                     import statistics

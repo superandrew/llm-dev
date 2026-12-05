@@ -24,7 +24,8 @@ class EngineTests(unittest.TestCase):
         self.profile = self.root / "profile.toml"
         self.profile.write_text('default="test"\n[profiles.test]\nmodel="fixture"\nharness="command"\nexternal_url="http://127.0.0.1:1/v1"\ncommand=["true"]\ntimeout_s=10\n')
         self.state = self.root / "state"
-        self.env = patch.dict(os.environ, {"LLMDEV_RESOURCE_LOCK": str(self.root / "resource.lock"), "LLMDEV_PROJECTS_DIR": str(self.root / "project-settings")})
+        self.env = patch.dict(os.environ, {"LLMDEV_RESOURCE_LOCK": str(self.root / "resource.lock"), "LLMDEV_PROJECTS_DIR": str(self.root / "project-settings"),
+                                          "LLMDEV_TRANSCRIPTS": str(self.root / "transcripts")})
         self.env.start(); self.addCleanup(self.env.stop)
 
     def submit(self, **kw):
@@ -304,7 +305,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(data["summary"]["checks_passed"],1)
         self.assertIsNone(data["tasks"][0]["local_tokens"])
         self.assertIsNone(data["summary"]["supervisor_tokens"])
-        self.assertIn("not measured",monitor.render_stats(data))
+        self.assertIn("No savings",monitor.render_stats(data))
         self.assertEqual(monitor.pick(self.state),task["id"])
         self.assertEqual(monitor.resolve(task["id"][:8],self.state),task["id"])
         waiting=self.submit()
@@ -336,4 +337,56 @@ class EngineTests(unittest.TestCase):
         self.assertIn("plain line",text)
         self.assertIn("prompt 2,000 (cached 500, new 1,500)  output 30",text)
         self.assertEqual(monitor.stats(self.state)["summary"]["local_tokens"]["uncached_prompt_tokens"],1500)
+
+    # Frontier attribution from local transcripts.
+    def transcript(self, name, rows):
+        path=self.root/"transcripts"/name;path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text("".join(json.dumps(r)+"\n" for r in rows))
+        return path
+
+    def claude_reply(self, mid, text, read, out=10):
+        return {"type":"assistant","timestamp":"2026-12-05T10:00:00Z","message":{"id":mid,"content":[{"type":"text","text":text}],
+                "usage":{"input_tokens":1,"cache_read_input_tokens":read,"cache_creation_input_tokens":5,"output_tokens":out}}}
+
+    def test_frontier_window_claude_and_review(self):
+        from llmdev import frontier, monitor
+        a=self.submit();b=self.submit()
+        self.transcript("proj/s.jsonl",[
+            {"type":"user","message":{"content":"earlier unrelated work"}},
+            self.claude_reply("m0","unrelated",999),
+            {"type":"user","message":{"content":"please delegate both"}},
+            self.claude_reply("m1","writing requests",100),
+            self.claude_reply("m1","writing requests",100),   # streamed duplicate: counted once
+            {"type":"user","message":{"content":[{"type":"tool_result","content":a["id"]+" "+b["id"]}]}},
+            self.claude_reply("m2","waiting "+a["id"],200),
+            self.claude_reply("m3","review "+b["id"],300),
+            self.claude_reply("m4","later work",5000)])
+        r=frontier.attribute([a,b])
+        self.assertEqual(r[a["id"]]["responses"],2)          # m1, m2
+        self.assertEqual(r[a["id"]]["cache_read_tokens"],300)
+        self.assertEqual(r[b["id"]]["cache_read_tokens"],600) # m1, m2, m3
+        self.assertEqual(r[a["id"]]["shared_with"],[b["id"]])
+        self.assertEqual(frontier.summary(r.values())["cache_read_tokens"],600)
+        self.work(a)
+        reviewed=engine.review(a["id"],"approve","ok",self.state)
+        self.assertEqual(reviewed["supervisor_usage"]["availability"],"attributed")
+        data=monitor.stats(self.state)
+        self.assertEqual(data["summary"]["supervisor_tokens"]["responses"],3)
+        self.assertIn("frontier (2 tasks",monitor.render_stats(data))
+
+    def test_frontier_codex_and_unavailable(self):
+        from llmdev import frontier
+        a=self.submit();c=self.submit()
+        rec=lambda rid,inp,cached,out:{"type":"token_usage_record","timestamp":"2026-12-05T10:00:00Z","payload":{
+            "response_id":rid,"usage":{"input_tokens":inp,"cached_input_tokens":cached,"output_tokens":out}}}
+        self.transcript("2026/12/05/rollout-x.jsonl",[
+            {"type":"event_msg","payload":{"type":"task_started"}},
+            rec("r1",1000,800,20),
+            {"type":"response_item","payload":{"type":"function_call_output","output":a["id"]}},
+            rec("r2",1100,1000,30)])
+        r=frontier.attribute([a,c])
+        self.assertEqual(r[a["id"]]["provider"],"codex")
+        self.assertEqual(r[a["id"]]["input_tokens"],200)
+        self.assertEqual(r[a["id"]]["cache_read_tokens"],800)
+        self.assertEqual(r[c["id"]]["availability"],"unavailable")
 

@@ -31,10 +31,11 @@ uncommitted source work is refused rather than silently omitted.
 |---|---|
 | llm-dev submit --repo PATH --request task.json | Queue a task and return JSON immediately |
 | llm-dev run --repo PATH --request task.json | Execute synchronously and return JSON |
-| llm-dev status TASK | Read current or final task state |
-| llm-dev wait TASK --timeout SECONDS | Wait without spending supervisor dialogue turns |
+| llm-dev status [TASK] | Read current or final task state (default: newest task) |
+| llm-dev wait [TASK] --timeout SECONDS | Wait without spending supervisor dialogue turns |
 | llm-dev cancel TASK | Request cancellation, including queued tasks |
-| llm-dev events TASK | Read structured progress events |
+| llm-dev events [TASK] | Read structured progress events |
+| llm-dev list / watch [TASK] / stats | Human views: tasks, live progress, time and tokens |
 | llm-dev configure-project --repo PATH --check COMMAND | Register external check defaults; repeat --check for multiple commands |
 | llm-dev review TASK --decision approve --note TEXT | Record the supervisor's review |
 | llm-dev apply TASK | Apply an approved patch only if the source is unchanged and clean |
@@ -67,8 +68,15 @@ The result includes the source commit, frozen request/profile hashes, attempts, 
 patch, usage availability and partial memory information. OpenCode/Qwen usage is parsed when a
 supported structured record is present; absent usage is null. Aider transcript figures are
 rounded estimates. Attempt counters are retained, including interrupted attempts.
-Native GPU memory peaks, token-generation latency and supervisor attribution are not inferred
-from these partial measurements.
+Native GPU memory peaks and token-generation latency are not inferred from these partial
+measurements.
+
+supervisor_usage holds frontier tokens attributed from local Claude Code and Codex transcripts
+that name the task: from the human turn that led to its first mention to its last mention.
+It is refreshed at review, apply and stats. Tasks handled together share responses
+(shared_with); summaries count each response once. Subagent transcripts and work after the last
+mention are not counted. No savings are claimed without a comparison against the same work done
+directly.
 
 ## Boundaries
 

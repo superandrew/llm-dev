@@ -1,6 +1,7 @@
 """Human views of tasks: a live view of one task and a table of all of them.
 
-Read only: these functions never start, stop or change a task.
+They never start, stop or change a task; stats refreshes the frontier attribution kept beside
+each task record (supervisor_usage.json).
 """
 import json
 import os
@@ -10,7 +11,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from . import config, engine, runtimes, store
+from . import config, engine, frontier, runtimes, store
 
 ACTIVE = {"queued", "waiting_for_resource", "preparing", "starting_model", "running", "checking", "finalizing"}
 WAITING = {"queued", "waiting_for_resource"}
@@ -195,7 +196,13 @@ def render(task_id, root=None):
                    f"  last {tok['decode_tps'] or '-'} tok/s")
     else:
         out.append("   not observable (no task-owned server log)")
-    out.append("   frontier (supervisor) tokens: not measured by llm-dev")
+    f = frontier.load(folder)
+    if f and f.get("availability") == "attributed":
+        out.append(f"-- frontier (supervisor) tokens so far, {f['responses']} responses: cache read {_n(f['cache_read_tokens'])},"
+                   f" new {_n(f['input_tokens'] + f['cache_write_tokens'])}, output {_n(f['output_tokens'])}"
+                   + ("  (shared with tasks launched together)" if f.get("shared_with") else ""))
+    else:
+        out.append("-- frontier (supervisor) tokens: attributed at review, apply and stats")
     if t.get("checks"):
         ok = sum(1 for c in t["checks"] if c.get("returncode") == 0 or c.get("passed"))
         out.append(f"-- checks  {ok}/{len(t['checks'])} passed")
@@ -233,17 +240,21 @@ def watch(task_id=None, root=None, interval=3.0, once=False):
 
 
 def stats(root=None):
+    tasks = _tasks(root)
+    sup = frontier.refresh(tasks, lambda tid: engine.task_dir(tid, root))
     rows = []
-    for t in _tasks(root):
+    for t in tasks:
         folder = engine.task_dir(t["id"], root)
-        tok = local_tokens(folder)
+        f = sup.get(t["id"]) or frontier.load(folder)
         rows.append({"id": t["id"], "created_at": t.get("created_at"), "repo": Path(t.get("source_repo", "?")).name,
                      "status": t.get("status"), "attempts": len(t.get("attempts") or []),
                      "seconds": _seconds(t), "checks_passed": t.get("checks_passed"),
-                     "approved": t.get("approved"), "local_tokens": tok,
-                     "supervisor_tokens": None, "goal": (t.get("goal") or "")[:200]})
+                     "approved": t.get("approved"), "local_tokens": local_tokens(folder),
+                     "supervisor_tokens": f, "goal": (t.get("goal") or "")[:200]})
     done = [r for r in rows if r["status"] not in ACTIVE]
     measured = [r["local_tokens"] for r in rows if r["local_tokens"]]
+    attributed = [r["supervisor_tokens"] for r in rows
+                  if (r["supervisor_tokens"] or {}).get("availability") == "attributed"]
     summary = {"tasks": len(rows), "finished": len(done),
                "by_status": {s: sum(1 for r in rows if r["status"] == s) for s in sorted({r["status"] for r in rows})},
                "checks_passed": sum(1 for r in done if r["checks_passed"]),
@@ -253,29 +264,43 @@ def stats(root=None):
                                 ("prompt_tokens", "cached_prompt_tokens", "uncached_prompt_tokens", "completion_tokens")}
                if measured else None,
                "local_tokens_tasks_measured": len(measured),
-               "supervisor_tokens": None,
-               "note": "Supervisor (frontier) tokens are not measured by llm-dev; no savings are claimed."}
+               "supervisor_tokens": frontier.summary(attributed),
+               "supervisor_tokens_tasks_attributed": len(attributed),
+               "note": "Frontier tokens are attributed from local transcripts (" + frontier.SCOPE + "). "
+                       "No savings are claimed without a comparison against the same work done directly."}
     return {"tasks": rows, "summary": summary}
 
 
 def render_stats(data):
-    out = [f"{'when':<11} {'task':<8} {'repo':<16} {'status':<15} {'att':>3} {'time':>7} {'checks':>6} {'ok':>3}"
-           f" {'prompt':>9} {'new':>8} {'output':>7}"]
+    out = [f"{'':<36}{'local model':^27} {'frontier (supervisor)':^28}",
+           f"{'when':<11} {'task':<8} {'status':<15} {'time':>6}  {'prompt':>9} {'new':>8} {'out':>7}"
+           f"  {'cache rd':>10} {'new':>7} {'out':>6} ok"]
     for r in data["tasks"]:
         tok = r["local_tokens"] or {}
+        f = r["supervisor_tokens"] or {}
+        att = f.get("availability") == "attributed"
         when = datetime.fromisoformat(r["created_at"]).astimezone().strftime("%d/%m %H:%M") if r["created_at"] else "?"
-        out.append(f"{when:<11} {r['id'][:8]:<8} {r['repo'][:16]:<16} {str(r['status'])[:15]:<15} {r['attempts']:>3}"
-                   f" {_dur(r['seconds']):>7} {('yes' if r['checks_passed'] else 'no' if r['checks_passed'] is False else '-'):>6}"
-                   f" {('yes' if r['approved'] else '-'):>3} {_n(tok.get('prompt_tokens')):>9}"
-                   f" {_n(tok.get('uncached_prompt_tokens')):>8} {_n(tok.get('completion_tokens')):>7}")
+        state = "queued" if r["status"] in WAITING else str(r["status"])
+        ok = "yes" if r["approved"] else ("chk" if r["checks_passed"] else ("no" if r["checks_passed"] is False else "-"))
+        shared = "*" if f.get("shared_with") else " "
+        out.append(f"{when:<11} {r['id'][:8]:<8} {state[:15]:<15} {_dur(r['seconds']):>6}  {_n(tok.get('prompt_tokens')):>9}"
+                   f" {_n(tok.get('uncached_prompt_tokens')):>8} {_n(tok.get('completion_tokens')):>7}"
+                   f"  {_n(f.get('cache_read_tokens') if att else None):>10}"
+                   f" {_n(f['input_tokens'] + f['cache_write_tokens'] if att else None):>7}"
+                   f" {_n(f.get('output_tokens') if att else None):>6}{shared}{ok}")
     s = data["summary"]
     out.append("")
     out.append(f"{s['tasks']} tasks, {s['finished']} finished: checks passed {s['checks_passed']}, approved {s['approved']};"
                f" worker time {_dur(s['worker_seconds'])}")
-    out.append("by status: " + ", ".join(f"{k} {v}" for k, v in s["by_status"].items()))
     if s["local_tokens"]:
         lt = s["local_tokens"]
-        out.append(f"local tokens ({s['local_tokens_tasks_measured']} tasks measured): prompt {_n(lt['prompt_tokens'])}"
+        out.append(f"local model ({s['local_tokens_tasks_measured']} tasks): prompt {_n(lt['prompt_tokens'])}"
                    f" (new {_n(lt['uncached_prompt_tokens'])}), output {_n(lt['completion_tokens'])}")
-    out.append(s["note"])
+    st = s["supervisor_tokens"]
+    if st:
+        out.append(f"frontier ({s['supervisor_tokens_tasks_attributed']} tasks, {st['responses']} responses, each counted once):"
+                   f" cache read {_n(st['cache_read_tokens'])}, new {_n(st['input_tokens'] + st['cache_write_tokens'])},"
+                   f" output {_n(st['output_tokens'])}")
+    out.append("* = launched together with other tasks: they share the same frontier responses.")
+    out.append("ok: yes approved, chk checks passed, no checks failed. No savings are claimed.")
     return "\n".join(out)

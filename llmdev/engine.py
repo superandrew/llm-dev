@@ -8,7 +8,7 @@ import sys
 import time
 import uuid
 
-from . import config, harnesses, runtimes, store, resources, __version__
+from . import config, frontier, harnesses, runtimes, store, resources, __version__
 from .process import execute, Cancelled, Limited, stop_group
 
 TERMINAL = {"needs_input", "awaiting_review", "approved", "rejected", "failed", "cancelled"}
@@ -370,6 +370,9 @@ def final_response(folder):
 def status(task_id, root=None):
     folder = task_dir(task_id, root)
     meta = store.read(folder / "task.json")
+    attributed = frontier.load(folder)
+    if attributed:
+        meta["supervisor_usage"] = attributed
     if not meta.get("finalized") and meta.get("worker_pid"):
         try:
             os.kill(meta["worker_pid"], 0)
@@ -392,9 +395,15 @@ def review(task_id, decision, note, root=None):
         meta = status(task_id, root)
         if meta["status"] != "awaiting_review":
             raise ValueError("Only a completed task awaiting review can be approved or rejected")
-        return store.update(folder, status="approved" if decision == "approve" else "rejected",
+        meta = store.update(folder, status="approved" if decision == "approve" else "rejected",
                             approved=decision == "approve", review_note=note,
                             reviewed_at=store.stamp())
+    _attribute(meta, root)
+    return status(task_id, root)
+
+
+def _attribute(meta, root):
+    frontier.refresh([meta], lambda tid: task_dir(tid, root))
 
 
 def apply(task_id, root=None):
@@ -410,7 +419,9 @@ def apply(task_id, root=None):
             return dict(meta, applied=False, apply_note="No changes")
         git(repo, "apply", "--check", str(folder / "diff.patch"))
         git(repo, "apply", str(folder / "diff.patch"))
-        return store.update(folder, applied=True, applied_at=store.stamp())
+        meta = store.update(folder, applied=True, applied_at=store.stamp())
+    _attribute(meta, root)
+    return status(task_id, root)
 
 
 def adopt(candidate, production=None):
