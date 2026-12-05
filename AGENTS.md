@@ -1,26 +1,21 @@
-# Rules for the local coding model (Aider, OpenCode, Qwen Code)
+# Active instructions
 
-These rules are for the local model that writes the code of a card. If you are the supervisor
-(Claude Code, Codex, a human) who writes cards and reviews runs, read `SUPERVISOR.md` instead.
+llm-dev is the local software execution engine, not the laboratory.
+Read README.md and docs/CONTRACT.md. These replace all historical card workflows.
+Do not load archived experiments or old memories as operational instructions.
 
-llm-dev is a deterministic toolkit to serve, benchmark and drive local LLMs
-(splash, llama.cpp `llama-server`, MLX `mlx_lm.server`, Ollama) on a Mac.
+Supervisors provide goals, context and observable acceptance. Workers choose and write the
+implementation and tests. Never turn a failed delegation into source code dictated in a task.
+A failed task gets a diagnosis and a bounded decision; costs of failures stay with that task.
 
-1. Work on exactly one card. Read it fully before editing.
-   Edit only the files the card lists under `edit`.
-   The card gives instructions, never code: you decide how, and you write all the code
-   and the tests. Keep every name the card fixes exactly as written.
-2. Python >= 3.11, standard library only (tomllib, json, urllib, subprocess,
-   dataclasses, argparse, unittest). No third-party imports anywhere.
-3. Code that touches the outside world (processes, HTTP, clock, kill) takes the
-   function as a parameter with the real one as default, so tests pass fakes.
-   Tests never start processes, never open sockets, never sleep.
-4. Never invent behaviour the card does not ask for. If something is unclear,
-   stop and end your reply with the question. Create no file to ask it.
-5. Small diffs: no reformatting, no renaming, no unrelated clean-up.
-   No line may end with spaces. Use short SEARCH blocks.
-6. Done means every command in the card's `checks` passes. The tests you write are
-   yours to fix: when one of them fails, recompute its expected value by hand
-   before changing the code. Never loop on the same failure: after two
-   attempts, stop and end your reply with the question.
-7. Do not commit. The supervisor commits after review with the card's `commit` message.
+Keep production independent of llm-dev-lab: no imports, benchmark defaults, automatic promotions,
+project-specific paths or model preferences derived from old notes. Model/backend/harness choices
+are a complete profile in profiles.toml, resolved by the engine.
+
+Use Python 3.11+ and the standard library. Run meaningful engine tests after changes.
+Tests may launch short local fixture processes and Git in temporary directories; no model,
+network request, dependency install or GPU load is part of the unit suite.
+Never call llm-dev recursively when implementing a task inside its worker workspace.
+
+A passing check is not independent review or a claim of frontier savings.
+Preserve concurrent work. Do not commit unless the user has authorized it.

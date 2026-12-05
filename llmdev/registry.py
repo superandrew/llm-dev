@@ -29,6 +29,7 @@ class Model:
     env: tuple = ()
     notes: str = ""
     source: str = ""
+    revision: str = ""
 
 
 def load(path: str) -> dict[str, Model]:
@@ -60,7 +61,7 @@ def load(path: str) -> dict[str, Model]:
 
 def _parse_model(name: str, data: dict, default_host: str) -> Model:
     required_keys = ["backend", "model", "ctx", "port"]
-    allowed_keys = set(required_keys) | {"host", "args", "env", "notes", "source"}
+    allowed_keys = set(required_keys) | {"host", "args", "env", "notes", "source", "revision"}
 
     unknown_keys = set(data.keys()) - allowed_keys
     if unknown_keys:
@@ -97,6 +98,14 @@ def _parse_model(name: str, data: dict, default_host: str) -> Model:
         raise RegistryError(f"models.{name}: env must be a table")
     env = tuple(sorted(env_raw.items()))
 
+    for key in ("model", "host", "source", "notes", "revision"):
+        value = data.get(key, default_host if key == "host" else "")
+        if not isinstance(value, str) or (key in ("model", "host") and not value.strip()):
+            raise RegistryError(f"models.{name}: {key} must be a nonempty string")
+    if any(not isinstance(a,str) for a in args):
+        raise RegistryError(f"models.{name}: args must contain strings")
+    if any(not isinstance(k,str) or not isinstance(v,str) for k,v in env):
+        raise RegistryError(f"models.{name}: env must map strings to strings")
     model_path = data["model"]
     if backend in ("llama", "mlx") and model_path.startswith("~"):
         model_path = os.path.expanduser(model_path)
@@ -115,6 +124,7 @@ def _parse_model(name: str, data: dict, default_host: str) -> Model:
         env=env,
         notes=notes,
         source=source,
+        revision=data.get("revision", ""),
     )
 
 

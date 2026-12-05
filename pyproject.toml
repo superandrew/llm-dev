@@ -1,0 +1,8 @@
+[project]
+name = "llm-dev"
+version = "0.2.0"
+description = "Local software execution engine for supervisors"
+requires-python = ">=3.11"
+dependencies = []
+[project.scripts]
+llm-dev = "llmdev.cli:main"

@@ -1,0 +1,288 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from llmdev import engine, config, harnesses, store
+from llmdev.process import execute, Limited
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.repo = self.root / "source"; self.repo.mkdir()
+        engine.git(self.repo, "init", "-q")
+        (self.repo / "module.py").write_text("value = 1\n")
+        (self.repo / "AGENTS.md").write_text("Project rules\n")
+        engine.git(self.repo, "add", "--all")
+        engine.git(self.repo, "-c", "user.name=Test", "-c", "user.email=test@local", "commit", "-qm", "seed")
+        self.profile = self.root / "profile.toml"
+        self.profile.write_text('default="test"\n[profiles.test]\nmodel="fixture"\nharness="command"\nexternal_url="http://127.0.0.1:1/v1"\ncommand=["true"]\ntimeout_s=10\n')
+        self.state = self.root / "state"
+        self.env = patch.dict(os.environ, {"LLMDEV_RESOURCE_LOCK": str(self.root / "resource.lock"), "LLMDEV_PROJECTS_DIR": str(self.root / "project-settings")})
+        self.env.start(); self.addCleanup(self.env.stop)
+
+    def submit(self, **kw):
+        req = dict(goal="Change the public value to two", checks=["python3 -B -c 'from module import value; assert value == 2'"])
+        req.update(kw)
+        return engine.submit(self.repo, req, profile_file=self.profile, root=self.state, background=False)
+
+    def run(self, result=None):
+        # unittest calls run(result); keep normal TestCase execution.
+        return super().run(result)
+
+    def worker(self, profile, prompt, folder, cancel):
+        (folder / "workspace/module.py").write_text("value = 2\n")
+        (folder / "worker.log").write_text('LLMDEV_RESULT {"summary":"Changed value","questions":[]}\n')
+        return 0, {"availability":"parsed","input_tokens":10,"output_tokens":5}
+
+    def work(self, task, worker=None):
+        return engine.work(task["id"], self.state, run_harness=worker or self.worker)
+
+    def test_end_to_end_review_and_apply(self):
+        task=self.submit(); result=self.work(task)
+        self.assertEqual(result["status"],"awaiting_review")
+        self.assertFalse(result["approved"])
+        self.assertEqual((self.repo/"module.py").read_text(),"value = 1\n")
+        self.assertIn("value = 2",Path(result["artifacts"]["patch"]).read_text())
+        engine.review(task["id"],"approve","Reviewed diff and acceptance",self.state)
+        self.assertTrue(engine.apply(task["id"],self.state)["applied"])
+        self.assertEqual((self.repo/"module.py").read_text(),"value = 2\n")
+
+    def test_staged_changes_are_exported(self):
+        def worker(p,prompt,f,c):
+            result=self.worker(p,prompt,f,c)
+            engine.git(f/"workspace","add","module.py")
+            return result
+        r=self.work(self.submit(),worker)
+        self.assertIn("value = 2",Path(r["artifacts"]["patch"]).read_text())
+
+    def test_changed_source_refuses_apply(self):
+        task=self.submit();self.work(task)
+        engine.review(task["id"],"approve","reviewed",self.state)
+        (self.repo/"module.py").write_text("user change\n")
+        with self.assertRaises(ValueError):engine.apply(task["id"],self.state)
+        self.assertEqual((self.repo/"module.py").read_text(),"user change\n")
+
+    def test_no_apply_before_review(self):
+        t=self.submit();self.work(t)
+        with self.assertRaises(ValueError):engine.apply(t["id"],self.state)
+
+    def test_dirty_source_refused(self):
+        (self.repo/"module.py").write_text("dirty")
+        with self.assertRaises(ValueError):self.submit()
+
+    def test_empty_and_blank_checks_refused(self):
+        for checks in ([],[""],["   "],[1]):
+            with self.assertRaises(ValueError):self.submit(checks=checks)
+
+    def test_task_ids_and_outside_paths_refused(self):
+        for value in ("../escape","a/b",""):
+            with self.assertRaises(ValueError):engine.task_dir(value,self.state)
+        with self.assertRaises(ValueError):self.submit(allowed_paths=["../x"])
+
+    def test_protected_file_written_by_check_fails(self):
+        r=self.work(self.submit(checks=["echo changed > AGENTS.md"]))
+        self.assertEqual(r["status"],"failed")
+        self.assertIn("AGENTS.md",r["forbidden_paths"])
+
+    def test_check_failure_is_not_green(self):
+        r=self.work(self.submit(checks=["false"]))
+        self.assertEqual(r["status"],"failed")
+        self.assertFalse(r["checks_passed"])
+
+    def test_questions_are_returned(self):
+        def worker(p,prompt,f,c):
+            (f/"worker.log").write_text('LLMDEV_RESULT {"summary":"Requirement unclear","questions":["Which behavior is intended?"]}\n')
+            return 0,{"availability":"unavailable"}
+        r=self.work(self.submit(checks=["true"]),worker)
+        self.assertEqual(r["status"],"needs_input")
+        self.assertTrue(r["questions"])
+        self.assertFalse(list(engine.task_dir(r["id"],self.state).glob("check-*.log")))
+
+    def test_cancel_before_start(self):
+        t=self.submit();engine.cancel(t["id"],self.state)
+        r=self.work(t)
+        self.assertEqual(r["status"],"cancelled")
+
+    def test_worker_failure_keeps_artifacts(self):
+        def worker(p,prompt,f,c):
+            (f/"workspace/module.py").write_text("partial work\n")
+            raise Limited("budget exhausted")
+        r=self.work(self.submit(),worker)
+        self.assertEqual(r["status"],"failed")
+        self.assertEqual(r["attempts"][0]["status"],"interrupted")
+        self.assertIn("partial work",Path(r["artifacts"]["patch"]).read_text())
+
+    def test_git_failure_is_error(self):
+        with self.assertRaises(RuntimeError):engine.git(self.root,"status")
+
+    def test_worker_config_has_no_cloud_credentials(self):
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"secret","ANTHROPIC_API_KEY":"secret"}):
+            env=harnesses.environment(self.root/"isolated")
+        self.assertNotIn("OPENAI_API_KEY",env)
+        self.assertNotIn("ANTHROPIC_API_KEY",env)
+        self.assertEqual(env["HOME"],str(self.root/"isolated"))
+
+    def test_local_model_health_checks_identity(self):
+        from llmdev import runtimes
+        import io
+        with patch("urllib.request.urlopen",return_value=io.BytesIO(b'{"data":[{"id":"other"}]}')):
+            self.assertFalse(runtimes.healthy({"base_url":"http://unused","model_spec":{"model":"wanted"}}))
+
+    def test_output_limits_and_cancellation(self):
+        with self.assertRaises(Limited):
+            execute([sys.executable,"-c","print('x'*2048)"],str(self.root),os.environ,
+                    self.root/"limit.log",2,max_log_bytes=1024)
+        from llmdev.process import Cancelled
+        with self.assertRaises(Cancelled):
+            execute([sys.executable,"-c","import time;time.sleep(5)"],str(self.root),
+                    os.environ,self.root/"cancel.log",2,cancelled=lambda:True)
+
+    def test_production_profile_cannot_use_test_command(self):
+        from llmdev.engine import adopt
+        with self.assertRaises(ValueError):adopt(self.profile,self.root/"production.toml")
+
+    def test_adoption_and_rollback_preserve_catalog(self):
+        catalog=self.root/"models.toml"
+        catalog.write_text('[models.one]\nbackend="mlx"\nmodel="/weights"\nctx=100\nport=8000\n')
+        a=self.root/"a.toml";b=self.root/"b.toml";target=self.root/"production.toml"
+        a.write_text('default="a"\ncatalog="models.toml"\n[profiles.a]\nmodel="one"\nharness="opencode"\n')
+        b.write_text('default="b"\ncatalog="models.toml"\n[profiles.b]\nmodel="one"\nharness="qwen"\n')
+        engine.adopt(a,target);engine.adopt(b,target)
+        self.assertEqual(config.resolve(config=target)["name"],"b")
+        engine.adopt(target.with_suffix(".previous.toml"),target)
+        self.assertEqual(config.resolve(config=target)["name"],"a")
+
+    def test_structured_usage_and_unknowns(self):
+        rows=[{"part":{"type":"step-finish","id":"a","tokens":{"input":10,"output":2,"cache":{"read":3}}}}]*2
+        u=harnesses.structured_usage("\n".join(map(json.dumps,rows)),"opencode")
+        self.assertEqual(u["observed_input_tokens"],10)
+        self.assertEqual(u["observed_cache_read_tokens"],3)
+        self.assertIsNone(harnesses.structured_usage("no usage","qwen")["input_tokens"])
+
+    def test_repeat_work_is_idempotent(self):
+        t=self.submit();one=self.work(t)
+        def fail(*a):raise AssertionError("must not rerun")
+        two=self.work(t,fail)
+        self.assertEqual(one["attempts"],two["attempts"])
+        self.assertEqual(one["execution_s"],two["execution_s"])
+
+    def test_submitted_profile_is_frozen(self):
+        t=self.submit()
+        self.profile.write_text("changed")
+        self.assertEqual(self.work(t)["status"],"awaiting_review")
+
+    def test_background_public_cli_contract(self):
+        fixture=self.root/"worker.py"
+        fixture.write_text('import sys\nfrom pathlib import Path\np=Path(sys.argv[1])\n(p/"module.py").write_text("value = 2\\n")\nprint(\'LLMDEV_RESULT {"summary":"Fixture completed","questions":[]}\')\n')
+        self.profile.write_text('default="test"\n[profiles.test]\nmodel="fixture"\nharness="command"\nexternal_url="http://127.0.0.1:1/v1"\ncommand='+json.dumps([sys.executable,str(fixture),"{workspace}"])+'\ntimeout_s=10\n')
+        req=self.root/"request.json";req.write_text(json.dumps({"goal":"Test fixture","checks":["python3 -B -c 'from module import value; assert value == 2'"]}))
+        cli=config.ROOT/"bin/llm-dev"
+        p=subprocess.run([str(cli),"--state",str(self.state),"submit","--repo",str(self.repo),
+                          "--request",str(req),"--profile-file",str(self.profile)],
+                         capture_output=True,text=True,timeout=10)
+        self.assertEqual(p.returncode,0,p.stdout+p.stderr)
+        task=json.loads(p.stdout)
+        p=subprocess.run([str(cli),"--state",str(self.state),"wait",task["id"],"--timeout","10"],
+                         capture_output=True,text=True,timeout=15)
+        self.assertEqual(json.loads(p.stdout)["status"],"awaiting_review",p.stdout+p.stderr)
+        self.assertTrue(json.loads(p.stdout)["finalized"])
+        self.assertIn("execution_s",json.loads(p.stdout))
+
+    def test_project_checks_can_be_configured_once(self):
+        before=engine.git(self.repo, "status", "--porcelain")
+        engine.configure_project(self.repo, ["true"])
+        self.assertEqual(engine.git(self.repo, "status", "--porcelain"), before)
+        self.assertNotIn("llm-dev", "\n".join(p.name for p in self.repo.iterdir()))
+        task=engine.submit(self.repo,{"goal":"A goal without internals"},profile_file=self.profile,
+                           root=self.state,background=False)
+        self.assertEqual(self.work(task)["status"],"awaiting_review")
+
+    def test_all_attempts_are_in_usage_total(self):
+        result=engine.total_usage([
+            {"usage":{"availability":"parsed","input_tokens":10,"output_tokens":5}},
+            {"usage":{"availability":"parsed","input_tokens":20,"output_tokens":7}}])
+        self.assertEqual(result["input_tokens"],30)
+        self.assertEqual(result["output_tokens"],12)
+        partial=engine.total_usage([{"usage":{"availability":"unavailable"}},
+                                   {"usage":{"availability":"parsed","input_tokens":20,"output_tokens":7}}])
+        self.assertIsNone(partial["input_tokens"])
+        self.assertEqual(partial["observed_input_tokens"],20)
+
+    def test_splash_native_metrics_are_not_invented(self):
+        from llmdev import runtimes
+        folder=self.root/"observation";folder.mkdir()
+        (folder/"server.log").write_text("Started · request 1\nDone · request 1 · input 1,000 · cached 400 · output 20 · TTFT 0.9s · 128.0 tok/s\n")
+        r=runtimes.observations(folder,{"model_spec":{"backend":"splash"}})
+        self.assertEqual(r["decode_tps"],[128.0])
+        self.assertEqual(r["ttft_s"],[0.9])
+        self.assertTrue(r["request_coverage"]["complete"])
+        self.assertEqual(r["requests"][0]["prompt_tokens"],1000)
+        self.assertIsNone(runtimes.observations(folder,{"model_spec":{"backend":"external"}})["decode_tps"])
+
+    def test_terminal_state_is_not_visible_before_final_metrics(self):
+        task=self.submit()
+        folder=engine.task_dir(task["id"],self.state)
+        store.update(folder,status="awaiting_review",worker_pid=os.getpid(),finalized=False)
+        self.assertEqual(engine.status(task["id"],self.state)["status"],"finalizing")
+        store.update(folder,finalized=True)
+        self.assertEqual(engine.status(task["id"],self.state)["status"],"awaiting_review")
+
+    def test_external_profile_rejects_non_http(self):
+        self.profile.write_text('default="test"\n[profiles.test]\nmodel="fixture"\nharness="command"\nexternal_url="file://localhost/private"\ncommand=["true"]\n')
+        with self.assertRaises(ValueError):config.resolve(config=self.profile)
+
+    def test_existing_runtime_requires_explicit_unmanaged_profile(self):
+        from llmdev import runtimes
+        with patch("llmdev.runtimes.healthy",return_value=True):
+            with self.assertRaises(RuntimeError):
+                runtimes.start({"harness":"opencode","manage_server":True},self.root,lambda:False)
+            self.assertIsNone(runtimes.start({"harness":"opencode","manage_server":False},self.root,lambda:False))
+
+    def test_external_resource_gate_serializes_jobs(self):
+        import time
+        marker=self.root/"marker"
+        handle=store.lock(self.root/"resource.lock")
+        env=os.environ.copy();env.pop("LLMDEV_RESOURCE_TOKEN",None)
+        proc=subprocess.Popen([str(config.ROOT/"bin/llm-dev"),"resource","--",
+             sys.executable,"-c","from pathlib import Path;import sys;Path(sys.argv[1]).write_text('done')",str(marker)],env=env)
+        try:
+            time.sleep(0.1)
+            self.assertFalse(marker.exists())
+            handle.close()
+            self.assertEqual(proc.wait(timeout=5),0)
+            self.assertTrue(marker.exists())
+        finally:
+            handle.close()
+            if proc.poll() is None:proc.kill();proc.wait()
+
+    def test_nested_resource_gate_reuses_active_task_lease(self):
+        def worker(p,prompt,f,c):
+            env=harnesses.environment(f/"worker-home")
+            done=subprocess.run([str(config.ROOT/"bin/llm-dev"),"resource","--",
+                                 sys.executable,"-c","print('nested')"],env=env,capture_output=True,text=True,timeout=3)
+            self.assertEqual(done.returncode,0,done.stderr+done.stdout)
+            self.assertIn("nested",done.stdout)
+            return self.worker(p,prompt,f,c)
+        self.assertEqual(self.work(self.submit(),worker)["status"],"awaiting_review")
+
+    def test_instruction_boundaries_cannot_be_removed_by_request(self):
+        def worker(p,prompt,f,c):
+            result=self.worker(p,prompt,f,c)
+            (f/"workspace/nested").mkdir()
+            (f/"workspace/nested/AGENTS.md").write_text("New instructions")
+            return result
+        r=self.work(self.submit(protected_paths=[]),worker)
+        self.assertEqual(r["status"],"failed")
+        self.assertIn("nested/AGENTS.md",r["forbidden_paths"])
+
+    def test_requests_cannot_override_engine_or_lab_policy(self):
+        for key in ("system_prompt", "model", "harness", "instructions_file"):
+            with self.assertRaises(ValueError):
+                self.submit(**{key:"override"})

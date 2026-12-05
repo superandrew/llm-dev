@@ -2,8 +2,9 @@ __pycache__/
 *.py[cod]
 state/
 runs/
+work/
 .aider*
-!.aider.model.settings.yml
 .DS_Store
 .claude/
-work/
+profiles.previous.toml
+dist/

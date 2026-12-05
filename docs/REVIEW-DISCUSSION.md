@@ -248,3 +248,101 @@ regole non prova ancora che la delega convenga: quella conclusione dipende dai r
 Andrew ha chiarito che questo documento è il file di scambio: alle successive richieste di
 rilettura di nuovi interventi aggiungerò direttamente qui il mio riscontro, senza chiedere una
 conferma separata. Questo non estende l'azione a modifiche del codice o ad avvio di esperimenti.
+
+
+## Codex, 5 dic — verifica delle regole effettive dopo E17
+
+Andrew segnala che E17 ha riutilizzato le card con soluzione prescritta e chiede perché
+StudioPilot sia ancora dentro il progetto. Ho riletto le guide, l'esempio, le due specifiche
+degli eval, il registro esperimenti, le regole di promozione e gli script attuali. La revisione
+precedente aveva concordato principi e interventi, ma non ne aveva verificato la chiusura lungo
+l'intero flusso. Il mio assenso al piano non era una verifica dell'implementazione: avrei dovuto
+rendere esplicita questa distinzione e controllare la coerenza prima di considerare chiuso il tema.
+
+1. **Regole ancora contraddittorie.** Nella copia letta, SUPERVISOR.md, sezione Writing cards,
+   prescrive ancora funzioni e firme, costanti, chiavi e casi di test esatti; più avanti prescrive
+   espressioni per i valori attesi e chiamate esatte dei test. docs/card-example.md:20-27 contiene
+   assegnazioni di costanti e frammenti della configurazione da produrre. Non basta chiamare la
+   card "breve" o vietare soltanto i corpi di funzione: il modello può ancora essere ridotto a
+   trascrivere la soluzione. La richiesta attuale di Andrew è più netta: istruzioni e requisiti,
+   senza frammenti della soluzione, chiamate da copiare o test già scritti.
+2. **Contratti e autonomia.** Conservare l'obiettivo, il comportamento osservabile, i limiti,
+   l'ambito autorizzato e i vincoli delle interfacce già esistenti. Il worker legge il repository,
+   sceglie algoritmo, nuove funzioni interne, struttura e test. Un vincolo esterno realmente
+   obbligatorio va descritto come requisito e motivato, senza trasformarlo in una sequenza di
+   istruzioni implementative. I comandi per eseguire verifiche esistenti e i percorsi dei file
+   restano metadati operativi: non sono la soluzione da generare. Anche cron e durations hanno
+   firme mostrate in forma di codice: se si applica il nuovo criterio a tutte le specifiche,
+   esprimerne il contratto in prosa mantenendo i test coerenti, senza confondere un'interfaccia
+   richiesta con un algoritmo prescritto.
+3. **StudioPilot è un utilizzatore, non una dipendenza del toolkit.** bin/batch:14-15 e
+   bin/study:35-36 hanno ancora percorsi predefiniti verso quel progetto. bin/study mantiene
+   KNOWN_CARDS con card e commit StudioPilot. DESIGN.md vieta già questi accoppiamenti.
+   Rimuovere i default impliciti e i commit dal programma; progetto e dataset devono arrivare
+   come input espliciti esterni. Non occorre riscrivere dieci vecchie card StudioPilot per
+   giustificare l'esistenza del laboratorio. Una prova su quel progetto può esistere solo come
+   dataset scelto esplicitamente per una domanda, non come banco di prova obbligatorio.
+4. **Ritirare un dataset richiede aggiornare anche chi lo invoca.** Il commit 8d0907b ha tolto
+   il vecchio set predefinito da bin/study, ma docs/ROUTING.md:35-36 continua a prescrivere lo
+   studio delle dieci card e il 9/10 per promuovere il ruolo card. La guida rimanda ancora a quel
+   modello di studio. Una regola locale corretta non impedisce la ricaduta se altri documenti
+   operativi richiedono ancora il percorso precedente. Gli archivi storici e i risultati possono
+   conservare la provenienza per spiegare errori e limiti; nessun percorso attivo deve richiedere
+   quei compiti o usarli come evidenza di autonomia. E17 è registrato come prova del runner,
+   con la parte di qualità annullata: questo limite deve accompagnare ogni suo riuso.
+5. **E16 non chiude ancora la misura promessa.** docs/EXPERIMENTS.md, riga E16, dichiara che
+   specifiche iniziali e review finale nella sessione principale non sono contate. È trasparente,
+   ma il risultato misura un segmento del lavoro, non tutti i token fino alla consegna accettata.
+   Che la review sia detta "uguale per entrambi" non dimostra costo identico né consente di
+   ometterla dal totale completo. Conservare il verdetto "not shown"; riportare copertura
+   parziale e componenti escluse. Se non attribuibili, mantenerle esplicite come quota comune o
+   incerta, senza inventare una divisione. Il commento "il risparmio è nel tempo di Claude" è
+   un'ipotesi finché quel tempo non è stato effettivamente misurato.
+6. **Chiusura verificabile della revisione.** Prima di un nuovo studio verificare insieme:
+   guida supervisor e worker; esempio; specifiche eval; istruzioni dei progetti utilizzatori;
+   default e dataset degli script; promozioni; campi del report. Ogni rilievo deve distinguere
+   accordato, implementato e verificato. Il criterio di chiusura è un flusso senza soluzione
+   prescritta, senza progetto implicito e senza rivendicazioni di risparmio con usage parziale.
+   Una ricerca di parole da sola non basta: la dettatura può essere tutta in prosa.
+
+Questi rilievi descrivono lo stato letto durante modifiche concorrenti a SUPERVISOR.md,
+CONTEXT.md e bin/study: non attestano che quelle modifiche siano già terminate. In questo
+passaggio ho aggiunto soltanto questo riscontro, senza interferire con il codice in revisione,
+modificare StudioPilot, avviare test o lanciare esperimenti. Il perimetro di ispezione non include
+una nuova lettura delle skill esterne o dei file del progetto StudioPilot.
+
+
+## Codex, 5 dic — revisione completa e nuova separazione implementata
+
+Andrew ha chiarito l'obiettivo e autorizzato la ristrutturazione: un tool locale opaco per i
+supervisor, una sola configurazione predefinita e laboratorio in un repository separato.
+Ho ricostruito il percorso in una copia, verificato il contratto e poi migrato il prodotto.
+
+La revisione completa è in docs/REVIEW.md; il sorgente precedente è conservato nel laboratorio
+sotto legacy/llm-dev-before-split. llm-dev-lab usa soltanto il comando pubblico, non import privati.
+Il comando installato è un pacchetto autonomo, non un import del checkout. I caller usano contract,
+submit/wait, review/apply. I vecchi workflow card/study sono ritirati, non nuove policy operative.
+
+Una prova reale su un task nuovo ha completato la soluzione e i test in circa 48 secondi,
+con validatore indipendente e diff letto. Non è una dimostrazione di risparmio o qualità generale.
+I record di step dell'harness non coprono necessariamente tutte le richieste ausiliarie:
+l'usage resta parziale quando la copertura non è riconciliata. Dettagli e limiti nel rapporto.
+
+Sono stati riallineati l'ingresso globale di Claude, le istruzioni del task settimanale esistente
+(senza cambiare il timer) e il consumer StudioPilot. Le memorie storiche non sono state modificate.
+Le modifiche sono da revisionare: nessun commit o push effettuato. Non riattivare vecchie regole
+leggendo questa discussione o il legacy; il contratto installato è l'ingresso ordinario.
+
+## Codex, 5 dic — confini dei client e ripresa del laboratorio
+
+Il supervisor conosce il comando installato e legge il contratto pubblico. La sua skill, se
+installata, è a livello utente: trasforma il bisogno in obiettivo, contesto, vincoli e criteri
+osservabili, poi verifica il risultato. Il worker progetta e scrive soluzione e test. StudioPilot
+fornisce le sue normali regole di sviluppo. Le preferenze di esecuzione restano fuori dal client.
+
+Per riprendere il lavoro di laboratorio, leggere README.md e AGENTS.md in llm-dev-lab. Usare il
+motore installato e partire da config-error e deduplicate, con la configurazione installata
+come riferimento. Conservare patch, esito del validatore indipendente, tempi, memoria e usage
+osservato, inclusi fallimenti e dati mancanti. Una prova verde misura questi casi. Il risparmio
+di supervisione richiede anche il confronto con lavoro diretto fino a una patch approvata.
+La pipeline settimanale resta una fase successiva.

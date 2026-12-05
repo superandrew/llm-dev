@@ -1,0 +1,13 @@
+# A complete execution profile, not a model-only role.
+# Provisional: E15/E16 show task execution, not proven frontier savings.
+default = "local"
+catalog = "models.toml"
+
+[profiles.local]
+model = "qwen4-ud4-fidelity-think"
+harness = "opencode"
+manage_server = true
+timeout_s = 1200
+startup_timeout_s = 180
+max_attempts = 1
+max_output_tokens = 131072

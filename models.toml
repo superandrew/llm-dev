@@ -1,14 +1,7 @@
-# Model registry. Every runtime parameter lives here, nothing is hardcoded in the CLI.
+# Installed/local model catalogue. Execution choices live in profiles.toml.
+# Entries are descriptions, not evidence that weights exist or performance is proven.
 [defaults]
 host = "127.0.0.1"
-
-# Which model does which job. Change a role only after bin/study confirms it (docs/ROUTING.md).
-[roles]
-card = "qwen4-splash"
-scene = "qwen4-splash"  # a three.js/GLSL scene from a card
-card-small = "qwen-coder-next-mlx6"
-reasoning = "qwen38-splash-think"
-agent = "gpt-oss-120b-gguf-128k"
 
 [models.qwen-coder-next]
 backend = "ollama"          # ollama | llama | mlx

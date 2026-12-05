@@ -1,54 +1,34 @@
 # llm-dev
 
-Local models write software on a Mac. A project hands over a spec (`WORKSHOP.md`); a supervisor
-(Claude, Codex) turns it into short cards (`SUPERVISOR.md`); a local model writes the code of
-each card through a harness (Aider, OpenCode, Qwen Code); the supervisor reviews every diff.
-Engines: splash, llama.cpp `llama-server`, MLX `mlx_lm.server`, Ollama.
-Python >= 3.11, standard library only. Parts and boundaries: `DESIGN.md`.
+A local engine that carries out software tasks for Claude, Codex or a human.
+Give it a goal and a repository. It selects a configured local worker, works in an isolated
+Git clone, runs acceptance checks and returns a patch for review. It does not write into the
+source repository until a reviewed patch is explicitly applied.
 
-Start from `CONTEXT.md` (state and open questions) and `docs/ROUTING.md` (which model does which
-job, the only place that names one).
+## Start here
 
-## Quick start
+- Product use and JSON contract: [docs/CONTRACT.md](docs/CONTRACT.md).
+- Architecture and folder map: [DESIGN.md](DESIGN.md).
+- Current operational limits: [CONTEXT.md](CONTEXT.md).
+- Tests: python3 -B -m unittest discover -s tests -v.
 
-    bin/llm list                                     # models, then the roles
-    REPO=~/code/x SRC=$PWD/work/x bin/batch 01 02   # run a project's cards (WORKSHOP.md)
-    bin/llm eval cron --model NAME                   # measure a model
-    bin/gpu status                                   # who holds the Mac
+The installed entry point is llm-dev; llm-dev contract returns the public contract without reading this repository. Use doctor to inspect installed tools and the selected profile.
+The default profile is provisional: it is not a claim of superiority or frontier token savings.
 
-## Commands
+## Folder map
 
-`bin/llm`:
-
-| Command | What it does |
+| Path | Purpose |
 |---|---|
-| `list` | models and roles in `models.toml` |
-| `which NAME` | the model a role (or a model name) resolves to |
-| `serve NAME`, `stop NAME`, `status [NAME]` | model servers |
-| `bench NAME` | one prefill and decode measure |
-| `sweep NAME`, `results` | prefill, decode and load over growing prompts |
-| `fit NAME`, `add NAME ...`, `pull NAME` | check, register, download a model |
-| `run CARD --model NAME [--harness H]` | a harness works on a card, then the checks run |
-| `runs` | table of card runs |
-| `eval NAME --model M [--harness H]` | a card in a throwaway repo, scored by hidden tests |
-| `evals` | table of evals |
+| bin/llm-dev | Public command for supervisors |
+| llmdev/engine.py | Task lifecycle, workspace, verification, review and patch delivery |
+| llmdev/harnesses.py | OpenCode, Qwen Code and Aider |
+| llmdev/runtimes.py | Local model lifecycle and identity checks |
+| llmdev/config.py | Complete execution profiles |
+| models.toml | Model catalogue |
+| profiles.toml | Selected production execution profile |
+| state/tasks/ | Requests, frozen profiles, events, logs, patches and results |
+| tests/ | Tests of the engine, not model benchmarks |
 
-Scripts in `bin/`:
-
-| Script | What it does |
-|---|---|
-| `batch CARD...` | Workshop: runs cards one by one on a project's repo, commits the green ones |
-| `study` | Lab: replays real cards and evals with several models and compares them |
-| `gpu run LABEL -- CMD` | one heavy job at a time (models, batches, renders); `batch` and `study` use it |
-| `tokens` | cloud and local tokens spent on a piece of work |
-
-## How a run is judged
-
-- `run` saves `aider.md` (`agent.log` for an agent), `diff.patch` and `meta.json` in `runs/<time>-<card>/`.
-- `passed` is true only when every check returns 0, Aider did not time out, no `edit` file is
-  empty (`empty_files`) and no file outside `edit` changed (`stray_files`). Before the checks the
-  runner removes trailing spaces from the `edit` files and lists them in `stripped_files`.
-- `llm_errors` lists the model or server errors found in the Aider history: a run with errors
-  is a broken server, not a weak model.
-- Checks run with a CPU limit of 120 s per process (`ulimit -t`) and a wall limit of 300 s, hidden
-  tests with the same wall limit: code with an endless loop fails instead of hanging the run.
+The laboratory is a separate repository, llm-dev-lab. It calls this public interface.
+This product imports no laboratory module, benchmark, experiment note or promotion history.
+A future dashboard can use the same commands and structured task results.
