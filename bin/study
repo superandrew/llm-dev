@@ -59,6 +59,10 @@ CARDS = {
 }
 # short-spec cards of the delegation run (Nov), landed in main: design work, not copying
 DESIGN_CARDS = {"081": ("118fa36", "design"), "082": ("55ab948", "design")}
+# Retired on 5 Dec 2026 (Andrew): these are dictated cards, the task was copying. Kept only so
+# old results can be read; a study now names its cards with CARDS (short cards, step 4).
+if not os.environ.get("CARDS") and "--dry" not in sys.argv:
+    raise SystemExit("bin/study: set CARDS; the dictated 10-card set is retired (CONTEXT.md, step 4)")
 if os.environ.get("CARDS"):
     CARDS = {c: CARDS.get(c) or DESIGN_CARDS.get(c) or (None, "new")
              for c in os.environ["CARDS"].split()}
