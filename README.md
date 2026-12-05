@@ -7,6 +7,7 @@ source repository until a reviewed patch is explicitly applied.
 
 ## Start here
 
+- Start with the [five-minute guide in English](docs/GUIDE.md) or [the Italian version](docs/MANUALE.md).
 - Product use and JSON contract: [docs/CONTRACT.md](docs/CONTRACT.md).
 - Architecture and folder map: [DESIGN.md](DESIGN.md).
 - Current operational limits: [CONTEXT.md](CONTEXT.md).
