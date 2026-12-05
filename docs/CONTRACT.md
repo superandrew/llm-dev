@@ -56,8 +56,9 @@ installed engine; LLMDEV_RESOURCE_LOCK can choose another common path.
 After submission, follow the returned task ID with `status`, `watch`, or `wait`.
 A task can start as `queued` and move to `waiting_for_resource` before execution.
 The engine serializes participating GPU workloads across development and laboratory
-state directories. Start order can differ from submission order. `list` shows
-the tasks and their states; the display order is independent of dispatch.
+state directories. Tasks run in submission order within their class; normal jobs go ahead
+of waiting experimental jobs. `list` shows the tasks and their states; the display order
+is independent of dispatch.
 
 A render run as part of a managed task shares its execution slot. Keep it attached
 to that task until it finishes. Work launched independently of LLM Dev can still use

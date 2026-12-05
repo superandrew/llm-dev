@@ -8,7 +8,7 @@ import sys
 import time
 import uuid
 
-from . import config, frontier, harnesses, runtimes, store, resources, __version__
+from . import config, frontier, harnesses, runtimes, store, resources, queue, __version__
 from .process import execute, Cancelled, Limited, stop_group
 
 TERMINAL = {"needs_input", "awaiting_review", "approved", "rejected", "failed", "cancelled"}
@@ -74,7 +74,7 @@ def build_identity():
     return digest.hexdigest()
 
 
-def submit(repo, request, profile=None, profile_file=None, root=None, background=True):
+def submit(repo, request, profile=None, profile_file=None, root=None, background=True, *, enqueue=False):
     repo = Path(repo).expanduser().resolve()
     actual = Path(git(repo, "rev-parse", "--show-toplevel").decode().strip()).resolve()
     if repo != actual:
@@ -114,9 +114,25 @@ def submit(repo, request, profile=None, profile_file=None, root=None, background
         with (folder / "engine.log").open("ab") as log:
             env = os.environ.copy()
             env["PYTHONPATH"] = str(config.CODE_ROOT)
-            subprocess.Popen([sys.executable, "-B", "-m", "llmdev.cli", "_work", task_id,
-                              "--state", str(root)], env=env, stdin=subprocess.DEVNULL,
-                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+
+            def launch():
+                return subprocess.Popen([sys.executable, "-B", "-m", "llmdev.cli", "_work", task_id,
+                                         "--state", str(root)], env=env, stdin=subprocess.DEVNULL,
+                                        stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+
+            try:
+                with store.lock(folder / "task.lock"):
+                    proc = queue.enqueue(resources.path(), task_id, meta["experimental"], launch)
+                    store.update(folder, worker_pid=proc.pid)
+            except Exception as exc:
+                store.update(folder, status="failed", reason=str(exc), finished_at=store.stamp(), finalized=True)
+                raise
+    elif enqueue:
+        try:
+            queue.enqueue(resources.path(), task_id, meta["experimental"])
+        except Exception as exc:
+            store.update(folder, status="failed", reason=str(exc), finished_at=store.stamp(), finalized=True)
+            raise
     return meta
 
 
@@ -198,28 +214,8 @@ def _work(task_id, root=None, run_harness=None):
         old_lock = os.environ.get("LLMDEV_RESOURCE_LOCK")
         try:
             store.update(folder, status="waiting_for_resource", worker_pid=os.getpid())
-            # One OS-held lock across product and laboratory, released even after a crash.
             resource = resources.path()
-            handle = None
-            while handle is None:
-                if cancel():
-                    raise Cancelled("Task cancelled while queued")
-                if meta.get("experimental") and root != config.state_root():
-                    pending = []
-                    for path in (config.state_root() / "tasks").glob("*/task.json"):
-                        try:
-                            other = store.read(path)
-                            if not other.get("experimental") and other.get("status") not in TERMINAL:
-                                pending.append(other)
-                        except (OSError, ValueError):
-                            pass
-                    if pending:
-                        time.sleep(0.1)
-                        continue
-                try:
-                    handle = store.lock(resource, nonblocking=True)
-                except BlockingIOError:
-                    time.sleep(0.1)
+            handle = queue.acquire(resource, task_id, meta.get("experimental", False), cancel)
             owner = resources.claim(meta["goal"][:100])
             os.environ["LLMDEV_RESOURCE_TOKEN"] = owner["token"]
             os.environ["LLMDEV_RESOURCE_LOCK"] = str(resource)

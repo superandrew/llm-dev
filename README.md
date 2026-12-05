@@ -20,8 +20,8 @@ The default profile is provisional: it is not a claim of superiority or frontier
 
 When the execution slot is busy, LLM Dev handles the wait. Keep the ID returned by
 `llm-dev submit` and use `llm-dev status TASK` or `llm-dev wait TASK`.
-`waiting_for_resource` means the task is waiting for its turn to run. The list shows
-waiting tasks, and their start order can differ from submission order. See the [public
+`waiting_for_resource` means the task is waiting for its turn to run. Tasks run in submission
+order within their class; normal jobs go ahead of experimental ones. See the [public
 contract](docs/CONTRACT.md#waiting-for-execution).
 
 ## Folder map

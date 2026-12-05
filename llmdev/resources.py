@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 import uuid
-from . import config, store
+from . import config, queue, store
 
 
 def path():
@@ -61,7 +61,7 @@ def run(command, label):
     env = os.environ.copy()
     if inherited():
         os.execvpe(command[0], command, env)
-    with store.lock(path()) as handle:
+    with queue.acquire(path(), uuid.uuid4().hex) as handle:
         owner = claim(label)
         env.update(LLMDEV_RESOURCE_LOCK=str(path()), LLMDEV_RESOURCE_TOKEN=owner["token"])
         os.set_inheritable(handle.fileno(), True)

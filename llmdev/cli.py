@@ -118,7 +118,7 @@ def main(argv=None):
         elif args.action in ("run", "submit"):
             request = json.loads(Path(args.request).read_text())
             result = engine.submit(args.repo, request, args.profile, args.profile_file,
-                                   args.state, background=args.action == "submit")
+                                   args.state, background=args.action == "submit", enqueue=args.action == "run")
             if args.action == "run":
                 result = engine.work(result["id"], args.state)
         elif args.action == "_work":
@@ -153,7 +153,7 @@ def main(argv=None):
                       "scheduling": {
                           "queued": "Task accepted and pending dispatch",
                           "waiting_for_resource": "Task waiting for the shared execution slot",
-                          "order": "Start order can differ from submission order",
+                          "order": "Jobs run in submission order within their class. Regular tasks and renders go ahead of waiting experiments.",
                           "follow": "Use status or wait with the task ID returned by submit"
                       },
                       "questions": "Returned as needs_input with specific questions when reported by the worker",
