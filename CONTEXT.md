@@ -44,11 +44,12 @@ Disk 98% full on 5 Dec (40 GB free): free weights before any download, and ask A
 | `~/models/mlx`, `~/models/gguf` | weights; splash drafts in the Hugging Face cache |
 | `~/code/studiopilot-local` | sandbox clone where StudioPilot cards run |
 
-## State (5 Dec 2026, 00:10)
+## State (5 Dec 2026, 07:10)
 
-- **Night 4-5 Dec running** (`state/night-20261204.log`): E13, agents x 3 models on `cron`, then
-  E14, Qwen4 GGUF on llama.cpp with MTP. First results on Qwen4 8-bit: OpenCode 89/89 twice
-  (496, 569 s), Qwen Code 89/89 (705 s); the same model under Aider had median 64/89 (E12).
+- **Night 4-5 Dec done** (E13, E14 in `docs/EXPERIMENTS.md`). With an agent harness every model
+  reaches 89/89 on `cron` (18 of 19 runs; one 88). Qwen4 under Aider had median 64. Fastest:
+  Qwen4 Unsloth 4-bit + OpenCode, median 399 s (qwen38 + Aider 462 s; qwen38 + agents 1,474-3,068 s).
+  E14 did not run: llama.cpp 0.8.0 does not know Qwen4's tokenizer (1.1.0 available, upgrade = ask).
 - **Why Qwen4 had looked weaker than Qwen3.8 on design**: our setup, not the model. Aider drops
   reasoning between rounds (F6), uniform 4-bit weights (F3), int8 KV, agents' 32K output cap (F7,
   fixed by card 027). Rule since 4 Dec: a result that contradicts public benchmarks means
@@ -63,15 +64,15 @@ Disk 98% full on 5 Dec (40 GB free): free weights before any download, and ask A
 | # | Step | Status |
 |---|---|---|
 | 1 | Docs: archive the old ones, cut `CONTEXT.md` and `README.md` to the present, one-page `DESIGN.md` | done 5 Dec |
-| 2 | Delete dead code (factory, dashboard and TUI, `bin/experiment`, `bootstrap.py`, `cards/`) (the example card is kept as `docs/card-example.md`) and `models.toml` entries without weights | after the night: the evals load the CLI |
+| 2 | Delete dead code (factory, dashboard and TUI, `bin/experiment`, `bootstrap.py`, `cards/`) (the example card is kept as `docs/card-example.md`) and `models.toml` entries without weights | next (the Mac is free since 05:43) |
 | 3 | `bin/batch` general: no StudioPilot defaults, card outside the project's repo, test suite from the card's checks | short cards for the local model |
 | 4 | Lab: the study's real cards in an untracked local list; the study redone with short cards | after 3 |
 | 5 | Weights: delete what E13/E14 make useless (candidates: Qwen3-Coder-Next 6-bit 60 GB, one of Qwen4 8-bit 72 GB / Unsloth 45 GB, gpt-oss 59 GB) | Andrew decides on the numbers |
 
 ## Open
 
-1. E13/E14 verdicts: does an agent harness become the way to run `reasoning` cards? Does
-   `agent` leave gpt-oss for splash or llama.cpp?
+1. After E13: run `reasoning` cards with an agent on Qwen4 Unsloth 4-bit? Agents work on splash,
+   so `agent` can leave gpt-oss and `llama-server`. E14 waits for a llama.cpp upgrade.
 2. Does delegating pay? One pair of the November experiment said no on cloud tokens, with a
    worker 2.5x slower than today's: measure again with short cards.
 3. `card-small` is probably beaten by `card`: measure, then drop the role.
