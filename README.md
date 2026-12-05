@@ -1,6 +1,16 @@
-# llm-dev
+```text
+ .-----------.
+ | o  o  o   |        ____   _       __   ______   _   __
+ |-----------|       / __ \ | |     / /  / ____/  / | / /
+ |  .-----.  |      / / / / | | /| / /  / __/    /  |/ /
+ |  | + - |  |     / /_/ /  | |/ |/ /  / /___   / /|  /
+ |  '-----'  |     \____/   |__/|__/  /_____/  /_/ |_/
+ '-----------'
+```
 
-A local engine that carries out software tasks for Claude, Codex or a human.
+*Fresh patches, baked locally.*
+
+Owen is a local engine that carries out software tasks for Claude, Codex or a human.
 Give it a goal and a repository. It selects a configured local worker, works in an isolated
 Git clone, runs acceptance checks and returns a patch for review. It does not write into the
 source repository until a reviewed patch is explicitly applied.
@@ -19,7 +29,7 @@ local model tokens); llm-dev stats lists all tasks with time, outcome, local tok
 frontier tokens of the supervisor that handled them (from local transcripts). No view claims savings.
 The default profile is provisional: it is not a claim of superiority or frontier token savings.
 
-When the execution slot is busy, LLM Dev handles the wait. Keep the ID returned by
+When the execution slot is busy, Owen handles the wait. Keep the ID returned by
 `llm-dev submit` and use `llm-dev status TASK` or `llm-dev wait TASK`.
 `waiting_for_resource` means the task is waiting for its turn to run. Tasks run in submission
 order within their class; normal jobs go ahead of experimental ones. See the [public
@@ -41,6 +51,6 @@ contract](docs/CONTRACT.md#waiting-for-execution).
 | state/tasks/ | Requests, frozen profiles, events, logs, patches and results |
 | tests/ | Tests of the engine, not model benchmarks |
 
-The laboratory is a separate repository, llm-dev-lab. It calls this public interface.
+**Owen Lab** lives in the separate `llm-dev-lab` repository and uses the public interface.
 This product imports no laboratory module, benchmark, experiment note or promotion history.
 A future dashboard can use the same commands and structured task results.
