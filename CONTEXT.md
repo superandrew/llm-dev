@@ -65,7 +65,8 @@ Disk 98% full on 5 Dec (40 GB free): free weights before any download, and ask A
 |---|---|---|
 | 1 | Docs: archive the old ones, cut `CONTEXT.md` and `README.md` to the present, one-page `DESIGN.md` | done 5 Dec |
 | 2 | Delete dead code (factory, dashboard and TUI, `bin/experiment`, `bootstrap.py`, `cards/`) (the example card is kept as `docs/card-example.md`) and `models.toml` entries without weights | half done 5 Dec: factory, dashboard, `bin/experiment`, `bootstrap.py`, `cards/` gone; TUI and `models.toml` after E15 (runs load the CLI) |
-| 3 | `bin/batch` general: no StudioPilot defaults, card outside the project's repo, test suite from the card's checks | short cards for the local model |
+| 3 | Workshop (`docs/REVIEW.md` R1, R2, R5): `bin/batch` general (no StudioPilot defaults, card outside the project's repo, suite from the card's checks, exact run id); distinct outcomes (harness exit, checks, timeout; no card without checks); stray-file check after the checks; `AGENTS.md` without `cards/` | short cards, measured against direct writing (guardrails in `SUPERVISOR.md`) |
+| 3b | Honest Lab (R3, R4): agents' tokens measured or `null`; manifest per run (llm-dev and project commit, card hash, resolved model, tool versions, thermal state); supervisor tokens per task (`bin/tokens`, Codex reader to validate) | after 3 |
 | 4 | Lab: the study's real cards in an untracked local list; the study redone with short cards | after 3 |
 | 5 | Weights: delete what E13/E14 make useless (candidates: Qwen3-Coder-Next 6-bit 60 GB, one of Qwen4 8-bit 72 GB / Unsloth 45 GB, gpt-oss 59 GB) | Andrew decides on the numbers |
 
@@ -78,3 +79,7 @@ Disk 98% full on 5 Dec (40 GB free): free weights before any download, and ask A
 3. `card-small` is probably beaten by `card`: measure, then drop the role.
 4. Claude Code through `splash claude` is one more harness to try.
 5. Heat: `bin/batch` does not record the thermal state of each card yet.
+6. Not now, only for a concrete need (agreed with Codex, `docs/REVIEW-DISCUSSION.md`): persistent
+   request/attempt/delivery state, a supervisor through a frontier API, LM Studio.
+7. E15: Qwen4 Unsloth + OpenCode is the candidate for `reasoning` (4/4 vs 2/4, 4-8x faster; two
+   cards). Roles do not choose a harness yet.

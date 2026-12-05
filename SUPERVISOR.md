@@ -73,7 +73,30 @@ it right. Measured so far: one short card, 027, on `card`, green first try in 27
 (`runs/20261204-230849-027`). One card is a signal, not a measure: the 10-card study (`bin/study`)
 must be redone on short cards.
 
-Front matter and the traps of Aider:
+### Guardrails against dictation
+
+Agreed with Codex on 5 Dec (`docs/REVIEW-DISCUSSION.md`). In November the supervisor drifted into
+dictating code: every red card made the next one more detailed, and the measures (green, likeness
+to the landed code) rewarded it while nobody counted the supervisor's tokens.
+
+- **The measure is frontier tokens per accepted task**, input, output and cache apart, failed
+  attempts and fallbacks included, next to quality and time. Claude Code: `bin/tokens cloud
+  SESSION`; Codex: `token_count` in `~/.codex/sessions/*.jsonl` (reader still to validate).
+  Exact only with sessions dedicated to the task; otherwise it is an estimate and is said so.
+  Missing usage is `null`, never 0, and then any saving is "not shown".
+- **Likeness to the landed code is descriptive only**, never a reason to promote. Quality is the
+  spec's acceptance and independent checks (hidden tests where they exist).
+- **A red card gets a diagnosis**: ambiguous spec, tool limit, worker error or environment. Never
+  an automatic, more detailed card. Set the attempt budget before; two reds on the same point, or
+  the budget spent, means the supervisor writes that part, and the failed attempts stay in the
+  task's cost.
+- **Ask of every card: does the worker still have real implementation decisions to take?** Prose
+  can dictate as much as code. Record the lines of code in the card next to the lines of the
+  patch: a hint, not a threshold; if it grows over time, the drift is back.
+- **No claim of savings** without a direct-writing baseline on comparable tasks, with question,
+  budget and threshold fixed in `docs/EXPERIMENTS.md` before the runs.
+
+### Front matter and the traps of Aider
 
 - TOML front matter: `id`, `title`, `edit`, `read`, `checks`, `commit`, `edit_format`.
 - `edit_format = "whole"` only for small new files. On existing files use `diff`: with `whole`
