@@ -13,6 +13,8 @@ CHECK_TIMEOUT_S = 300
 AGENT_MAX_OUTPUT_TOKENS = 131072
 AGENT_TIMEOUT_MS = 3_600_000
 
+RUN_OUTCOMES = ("passed", "checks_failed", "timed_out", "bad_files")
+
 def limited(cmd: str) -> str:
     """Prefix a shell command with a CPU time limit that its children inherit."""
     return f"ulimit -t {CHECK_CPU_S}; {cmd}"
@@ -292,8 +294,17 @@ def run_card(
     """Run a card and return metadata."""
     started = now()
     timestamp = started.strftime("%Y%m%d-%H%M%S")
-    run_dir = os.path.join(runs_dir, f"{timestamp}-{card.id}")
-    os.makedirs(run_dir, exist_ok=True)
+    base = f"{timestamp}-{card.id}"
+    run_dir = os.path.join(runs_dir, base)
+    os.makedirs(runs_dir, exist_ok=True)
+    suffix = 0
+    while True:
+        try:
+            os.mkdir(run_dir)
+            break
+        except FileExistsError:
+            suffix += 1
+            run_dir = os.path.join(runs_dir, f"{base}-{suffix + 1}")
 
     timed_out = False
     if harness == "aider":
@@ -346,7 +357,7 @@ def run_card(
     stripped = strip_trailing_spaces(repo, card.edit)
 
     checks_result = run_checks(card.checks, repo, run)
-    passed = all(r["returncode"] == 0 for r in checks_result)
+    checks_green = all(r["returncode"] == 0 for r in checks_result)
 
     # Get git diff for edit files
     add_result = run(
@@ -372,6 +383,14 @@ def run_card(
 
     # Write meta.json
     empty = empty_files(card, repo)
+    if timed_out:
+        outcome = "timed_out"
+    elif empty or stray:
+        outcome = "bad_files"
+    elif not checks_green:
+        outcome = "checks_failed"
+    else:
+        outcome = "passed"
     llm_errors_list = []
     if os.path.exists(history_path):
         try:
@@ -394,8 +413,10 @@ def run_card(
         "started": started.isoformat(),
         "ended": ended.isoformat(),
         "aider_returncode": result.returncode,
+        "harness_returncode": result.returncode,
         "checks": checks_result,
-        "passed": passed and not timed_out and len(empty) == 0 and len(stray) == 0,
+        "outcome": outcome,
+        "passed": outcome == "passed",
         "timed_out": timed_out,
         "empty_files": empty,
         "stray_files": stray,

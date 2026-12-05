@@ -95,6 +95,27 @@ Markdown content"""
             self.assertIn("cannot read card", str(cm.exception))
             self.assertIn(card_path, str(cm.exception))
 
+    def test_parse_empty_checks(self):
+        toml_content = """+++
+id = "001"
+title = "Test Card"
+edit = ["file1.py"]
+checks = []
+commit = "feat: test"
++++
+
+Markdown content"""
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            card_path = os.path.join(tmpdir, "test.md")
+            with open(card_path, "w") as f:
+                f.write(toml_content)
+
+            with self.assertRaises(CardError) as cm:
+                parse(card_path)
+
+            self.assertIn("checks must not be empty", str(cm.exception))
+
 
 class TestAiderModel(unittest.TestCase):
     def test_ollama_model(self):
@@ -876,6 +897,284 @@ class TestRunCard(unittest.TestCase):
 
             aider_calls = [c for c in calls if isinstance(c[0], list) and c[0][0] == "aider"]
             self.assertEqual(len(aider_calls), 0)
+
+    def test_run_card_outcome_passed_despite_harness_returncode(self):
+        from llmdev.registry import Model
+
+        card = Card(
+            path="cards/001.md",
+            id="001",
+            title="Test",
+            edit=("file1.py",),
+            read=(),
+            checks=("echo test",),
+            commit="feat: test",
+        )
+        m = Model(name="test", backend="ollama", model="qwen3-coder-next",
+                  ctx=4096, port=11434)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = tmpdir
+            runs_dir = os.path.join(tmpdir, "runs")
+            os.makedirs(runs_dir)
+            with open(os.path.join(repo, "file1.py"), "w") as f:
+                f.write("x")
+
+            def fake_run(cmd, **kwargs):
+                if isinstance(cmd, list) and cmd[0] == "aider":
+                    returncode = 1
+                else:
+                    returncode = 0
+                result = type('obj', (object,), {
+                    'returncode': returncode,
+                    'stdout': 'DIFF' if isinstance(cmd, list) and cmd[:2] == ["git", "diff"] else '',
+                    'stderr': '',
+                })()
+                return result
+
+            def fake_now():
+                return datetime(2024, 1, 1, 12, 0, 0)
+
+            meta = run_card(
+                card, m, "http://127.0.0.1:11434/v1", repo, runs_dir,
+                run=fake_run, now=fake_now
+            )
+
+            self.assertEqual(meta["outcome"], "passed")
+            self.assertTrue(meta["passed"])
+            self.assertEqual(meta["harness_returncode"], 1)
+            self.assertEqual(meta["aider_returncode"], 1)
+
+    def test_run_card_outcome_checks_failed(self):
+        from llmdev.registry import Model
+
+        card = Card(
+            path="cards/001.md",
+            id="001",
+            title="Test",
+            edit=("file1.py",),
+            read=(),
+            checks=("exit 1",),
+            commit="feat: test",
+        )
+        m = Model(name="test", backend="ollama", model="qwen3-coder-next",
+                  ctx=4096, port=11434)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = tmpdir
+            runs_dir = os.path.join(tmpdir, "runs")
+            os.makedirs(runs_dir)
+            with open(os.path.join(repo, "file1.py"), "w") as f:
+                f.write("x")
+
+            def fake_run(cmd, **kwargs):
+                if isinstance(cmd, str) and "exit 1" in cmd:
+                    returncode = 1
+                else:
+                    returncode = 0
+                result = type('obj', (object,), {
+                    'returncode': returncode,
+                    'stdout': 'DIFF' if isinstance(cmd, list) and cmd[:2] == ["git", "diff"] else '',
+                    'stderr': '',
+                })()
+                return result
+
+            def fake_now():
+                return datetime(2024, 1, 1, 12, 0, 0)
+
+            meta = run_card(
+                card, m, "http://127.0.0.1:11434/v1", repo, runs_dir,
+                run=fake_run, now=fake_now
+            )
+
+            self.assertEqual(meta["outcome"], "checks_failed")
+            self.assertFalse(meta["passed"])
+
+    def test_run_card_outcome_timed_out(self):
+        from llmdev.registry import Model
+
+        card = Card(
+            path="cards/001.md",
+            id="001",
+            title="Test",
+            edit=("file1.py",),
+            read=(),
+            checks=("echo test",),
+            commit="feat: test",
+        )
+        m = Model(name="test", backend="ollama", model="qwen3-coder-next",
+                  ctx=4096, port=11434)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = tmpdir
+            runs_dir = os.path.join(tmpdir, "runs")
+            os.makedirs(runs_dir)
+            with open(os.path.join(repo, "file1.py"), "w") as f:
+                f.write("x")
+
+            def fake_run(cmd, **kwargs):
+                if isinstance(cmd, list) and cmd[0] == "aider":
+                    raise subprocess.TimeoutExpired("aider", 2400)
+                result = type('obj', (object,), {
+                    'returncode': 0,
+                    'stdout': 'DIFF' if isinstance(cmd, list) and cmd[:2] == ["git", "diff"] else '',
+                    'stderr': '',
+                })()
+                return result
+
+            def fake_now():
+                return datetime(2024, 1, 1, 12, 0, 0)
+
+            meta = run_card(
+                card, m, "http://127.0.0.1:11434/v1", repo, runs_dir,
+                run=fake_run, now=fake_now
+            )
+
+            self.assertEqual(meta["outcome"], "timed_out")
+            self.assertFalse(meta["passed"])
+            self.assertIsNone(meta["harness_returncode"])
+
+    def test_run_card_outcome_bad_files_missing_edit_file(self):
+        from llmdev.registry import Model
+
+        card = Card(
+            path="cards/001.md",
+            id="001",
+            title="Test",
+            edit=("file1.py",),
+            read=(),
+            checks=("echo test",),
+            commit="feat: test",
+        )
+        m = Model(name="test", backend="ollama", model="qwen3-coder-next",
+                  ctx=4096, port=11434)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = tmpdir
+            runs_dir = os.path.join(tmpdir, "runs")
+            os.makedirs(runs_dir)
+
+            def fake_run(cmd, **kwargs):
+                result = type('obj', (object,), {
+                    'returncode': 0,
+                    'stdout': 'DIFF' if isinstance(cmd, list) and cmd[:2] == ["git", "diff"] else '',
+                    'stderr': '',
+                })()
+                return result
+
+            def fake_now():
+                return datetime(2024, 1, 1, 12, 0, 0)
+
+            meta = run_card(
+                card, m, "http://127.0.0.1:11434/v1", repo, runs_dir,
+                run=fake_run, now=fake_now
+            )
+
+            self.assertEqual(meta["outcome"], "bad_files")
+            self.assertFalse(meta["passed"])
+            self.assertEqual(meta["empty_files"], ["file1.py"])
+
+    def test_run_card_outcome_bad_files_stray(self):
+        from llmdev.registry import Model
+
+        card = Card(
+            path="cards/001.md",
+            id="001",
+            title="Test",
+            edit=("file1.py",),
+            read=(),
+            checks=("echo test",),
+            commit="feat: test",
+        )
+        m = Model(name="test", backend="ollama", model="qwen3-coder-next",
+                  ctx=4096, port=11434)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = tmpdir
+            runs_dir = os.path.join(tmpdir, "runs")
+            os.makedirs(runs_dir)
+            with open(os.path.join(repo, "file1.py"), "w") as f:
+                f.write("x")
+
+            state = {"harness_ran": False}
+
+            def fake_run(cmd, **kwargs):
+                if isinstance(cmd, list) and cmd[:2] == ["git", "status"]:
+                    stdout = "?? extra.py\0" if state["harness_ran"] else ""
+                elif isinstance(cmd, list) and cmd[0] == "aider":
+                    state["harness_ran"] = True
+                    stdout = ""
+                else:
+                    stdout = 'DIFF' if isinstance(cmd, list) and cmd[:2] == ["git", "diff"] else ''
+                result = type('obj', (object,), {
+                    'returncode': 0,
+                    'stdout': stdout,
+                    'stderr': '',
+                })()
+                return result
+
+            def fake_now():
+                return datetime(2024, 1, 1, 12, 0, 0)
+
+            meta = run_card(
+                card, m, "http://127.0.0.1:11434/v1", repo, runs_dir,
+                run=fake_run, now=fake_now
+            )
+
+            self.assertEqual(meta["outcome"], "bad_files")
+            self.assertFalse(meta["passed"])
+            self.assertEqual(meta["stray_files"], ["extra.py"])
+
+    def test_run_card_unique_run_dirs_same_second(self):
+        from llmdev.registry import Model
+
+        card = Card(
+            path="cards/001.md",
+            id="001",
+            title="Test",
+            edit=("file1.py",),
+            read=(),
+            checks=("echo test",),
+            commit="feat: test",
+        )
+        m = Model(name="test", backend="ollama", model="qwen3-coder-next",
+                  ctx=4096, port=11434)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = tmpdir
+            runs_dir = os.path.join(tmpdir, "runs")
+            os.makedirs(runs_dir)
+            with open(os.path.join(repo, "file1.py"), "w") as f:
+                f.write("x")
+
+            def fake_run(cmd, **kwargs):
+                result = type('obj', (object,), {
+                    'returncode': 0,
+                    'stdout': 'DIFF' if isinstance(cmd, list) and cmd[:2] == ["git", "diff"] else '',
+                    'stderr': '',
+                })()
+                return result
+
+            def fake_now():
+                return datetime(2024, 1, 1, 12, 0, 0)
+
+            meta1 = run_card(
+                card, m, "http://127.0.0.1:11434/v1", repo, runs_dir,
+                run=fake_run, now=fake_now
+            )
+            meta2 = run_card(
+                card, m, "http://127.0.0.1:11434/v1", repo, runs_dir,
+                run=fake_run, now=fake_now
+            )
+
+            self.assertNotEqual(meta1["run_dir"], meta2["run_dir"])
+            self.assertEqual(meta1["run_dir"],
+                             os.path.join(runs_dir, "20240101-120000-001"))
+            self.assertEqual(meta2["run_dir"],
+                             os.path.join(runs_dir, "20240101-120000-001-2"))
+            for meta in (meta1, meta2):
+                self.assertTrue(os.path.isdir(meta["run_dir"]))
+                self.assertTrue(os.path.exists(os.path.join(meta["run_dir"], "meta.json")))
 
 
 if __name__ == "__main__":
