@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -249,8 +250,17 @@ def run_checks(checks: tuple, cwd: str, run=subprocess.run) -> list[dict]:
     return results
 
 
+class DirtyRepoError(Exception):
+    pass
+
+
 def changed_paths(repo: str, run=subprocess.run) -> set:
     """Return set of changed file paths."""
+    return set(status_codes(repo, run))
+
+
+def status_codes(repo: str, run=subprocess.run) -> dict:
+    """Return {path: two-letter git status code} for changed and untracked files."""
     result = run(
         ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
         cwd=repo,
@@ -260,11 +270,20 @@ def changed_paths(repo: str, run=subprocess.run) -> set:
     stdout = result.stdout
     items = stdout.split("\0")
     items = [item for item in items if item]
-    paths = set()
+    paths = {}
     for item in items:
         if len(item) > 3 and item[2] == " ":
-            paths.add(item[3:])
+            paths[item[3:]] = item[:2]
     return paths
+
+
+def file_digest(repo: str, path: str) -> str | None:
+    """Return the sha256 of a file's content, None if it cannot be read."""
+    try:
+        with open(os.path.join(repo, path), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
 
 
 def empty_files(card: Card, repo: str) -> list:
@@ -289,7 +308,20 @@ def run_card(
     timeout_s: int = 2400,
     harness: str = "aider",
 ) -> dict:
-    """Run a card and return metadata."""
+    """Run a card and return metadata.
+
+    Raises DirtyRepoError, before any harness runs, when tracked files outside
+    the card's edit list already have changes.
+    """
+    before = status_codes(repo, run)
+    dirty = sorted(p for p, code in before.items() if code != "??" and p not in card.edit)
+    if dirty:
+        raise DirtyRepoError(
+            f"{repo} has changes outside the card's edit list, commit or stash them first: "
+            + ", ".join(dirty))
+    untracked = {p: file_digest(repo, p) for p, code in before.items()
+                 if code == "??" and p not in card.edit}
+
     started = now()
     timestamp = started.strftime("%Y%m%d-%H%M%S")
     run_dir = os.path.join(runs_dir, f"{timestamp}-{card.id}")
@@ -318,8 +350,6 @@ def run_card(
     full_env.update(env)
     full_env["PWD"] = os.path.abspath(repo)
 
-    before = changed_paths(repo, run)
-
     try:
         if harness == "aider":
             result = run(
@@ -340,13 +370,16 @@ def run_card(
             'stderr': 'Timeout expired',
         })()
 
-    after = changed_paths(repo, run)
-    stray = sorted(after - before - set(card.edit))
-
     stripped = strip_trailing_spaces(repo, card.edit)
 
     checks_result = run_checks(card.checks, repo, run)
     passed = all(r["returncode"] == 0 for r in checks_result)
+
+    # After the checks, so files they write count too
+    after = changed_paths(repo, run)
+    stray = after - set(before) - set(card.edit)
+    stray |= {p for p, digest in untracked.items() if file_digest(repo, p) != digest}
+    stray = sorted(stray)
 
     # Get git diff for edit files
     add_result = run(
