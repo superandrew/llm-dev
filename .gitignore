@@ -1,9 +1,6 @@
 __pycache__/
 *.py[cod]
 state/
-runs/
-work/
-.aider*
 .DS_Store
 .claude/
 profiles.previous.toml

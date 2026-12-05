@@ -7,8 +7,42 @@ import time
 from . import config, engine, harnesses, monitor, store, resources
 
 
+HELP = """llm-dev: local engine that carries out software tasks and returns a patch for review
+
+usage: llm-dev <command> [options]        llm-dev <command> -h for its options
+
+Follow the work
+  watch [TASK]        live view of a task (default: the newest active one)
+  stats               all tasks: time, outcome, local tokens
+
+Tasks
+  submit              start a task in the background (--repo, --request)
+  run                 run a task and wait for it
+  status TASK         task state as JSON
+  wait TASK           wait until the task ends
+  events TASK         the task's event log
+  cancel TASK         stop a task
+  review TASK         approve or reject the patch (--decision, --note)
+  apply TASK          apply an approved patch to the source repository
+
+Setup
+  contract            the public JSON contract
+  doctor              installed tools and the selected profile
+  profiles            the selected execution profile
+  configure-project   acceptance checks for a repository (--repo, --check)
+  adopt / rollback    change or restore the production profile
+  resource / resource-status   run a job under the shared GPU lock, or show it
+
+Global option: --state DIR  use a separate task directory
+"""
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Local software execution engine")
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(HELP, end="")
+        return 0
+    p = argparse.ArgumentParser(prog="llm-dev", description="Local software execution engine")
     p.add_argument("--state", help="Separate task/artifact directory")
     sub = p.add_subparsers(dest="action", required=True)
     for name in ("run", "submit"):
@@ -51,6 +85,9 @@ def main(argv=None):
     q = sub.add_parser("adopt")
     q.add_argument("candidate")
     q = sub.add_parser("rollback")
+    if not argv[0].startswith("-") and argv[0] not in sub.choices:
+        print(f"llm-dev: unknown command '{argv[0]}'. Run llm-dev alone to see the commands.", file=sys.stderr)
+        return 2
     args = p.parse_args(argv)
     try:
         if args.action == "watch":
