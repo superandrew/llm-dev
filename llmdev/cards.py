@@ -68,6 +68,8 @@ def parse(path: str) -> Card:
     checks = data["checks"]
     if not isinstance(checks, list):
         raise CardError(f"{path}: checks must be a list")
+    if not checks:
+        raise CardError(f"{path}: checks must not be empty")
     checks = tuple(checks)
 
     edit_format = data.get("edit_format", "")
