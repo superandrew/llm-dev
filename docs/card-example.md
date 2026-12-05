@@ -1,31 +1,37 @@
 +++
-id = "027"
-title = "Agents get a large output cap and a long request timeout"
-edit = ["llmdev/runner.py", "tests/test_runner.py"]
+id = "e16-A"
+title = "A run says why it ended; a card without checks is refused"
+edit = ["llmdev/runner.py", "llmdev/cards.py", "tests/test_runner.py"]
 read = ["AGENTS.md"]
-checks = ["python3 -m unittest tests.test_runner -v", "python3 -m unittest discover -s tests -v", "python3 -m py_compile llmdev/runner.py", "grep -q 'QWEN_CODE_MAX_OUTPUT_TOKENS' llmdev/runner.py", "grep -q 'QWEN_CODE_API_TIMEOUT_MS' llmdev/runner.py", "git --no-pager diff --check HEAD"]
-commit = "fix: agents get a 131072-token output cap and a 1-hour request timeout, recorded in meta.json"
+checks = ["python3 -m unittest tests.test_runner -v", "python3 -m unittest discover -s tests", "python3 -m py_compile llmdev/runner.py llmdev/cards.py", "grep -q 'harness_returncode' llmdev/runner.py", "git --no-pager diff --check HEAD"]
+commit = "feat: meta.json says why a run ended, records the harness exit code, unique run folders; cards need checks"
 edit_format = "diff"
 +++
 
-# 027 - Output cap and request timeout for the agents
+# e16-A - A run says why it ended
 
-Cause: `agent_command` sets neither an output cap nor a timeout, so the agents use their
-defaults. Qwen Code caps output at 32K tokens, treats a cut answer (`finish_reason=length`) as a
-failure and sends the whole request again; OpenCode stops after a long answer without writing the
-file. Reasoning models think 50-110K tokens on our evals, so 2 runs of 3 last night produced no
-code (E13, F7).
+Cause: `meta.json` has a `passed` boolean and several flags, so a reader must rebuild why a red
+run failed. `cards.parse` accepts an empty `checks` list, and then the run is green with nothing
+checked. The harness exit code is stored as `aider_returncode` also for the agent harnesses, and
+it must not decide the result: 2 of 22 agent runs on 4-5 Dec exited 1 with every check green.
+And two runs of one card in the same second write into the same run folder.
 
-Do, in `llmdev/runner.py`:
-- two module constants: `AGENT_MAX_OUTPUT_TOKENS = 131072` and `AGENT_TIMEOUT_MS = 3_600_000`;
-- `agent_command("qwen", ...)` returns the environment `QWEN_CODE_MAX_OUTPUT_TOKENS` and
-  `QWEN_CODE_API_TIMEOUT_MS` set to them (as strings);
-- `agent_command("opencode", ...)`: in the config, the provider options get `"timeout":
-  AGENT_TIMEOUT_MS`, and the model entry gets `"limit": {"context": m.ctx, "output":
-  AGENT_MAX_OUTPUT_TOKENS}`;
-- `meta` (the dict written to meta.json) gets `"agent_max_output_tokens"` and
-  `"agent_timeout_ms"` for the agent harnesses, None for `aider`.
+Do:
+- `llmdev/cards.py`: a card whose checks are empty is refused when it is read, with a message
+  that says so.
+- `llmdev/runner.py`: `meta` gets `outcome`, saying why the run ended: it timed out; or edit
+  files are empty or other files changed; or a check failed; or it passed. The values are
+  `timed_out`, `bad_files`, `checks_failed`, `passed`, checked in that order. `passed` stays and is
+  true exactly when the outcome is `passed`.
+- `meta` gets `harness_returncode` for every harness; `aider_returncode` stays for old readers.
+  Neither decides the outcome.
+- A run never reuses a run folder, also when two processes start at the same moment: the second
+  one gets the same name with `-2`, then `-3`.
 
-Tests in `tests/test_runner.py`, next to `test_agent_command_qwen` and
-`test_agent_command_opencode`: the qwen environment has both values; the opencode config (JSON in
-`OPENCODE_CONFIG_CONTENT`) has the timeout and the limit with the model's ctx.
+Tests in `tests/test_runner.py`, with the fakes for `run` and `now` used by the existing
+`run_card` tests:
+- a card with no checks is refused;
+- one test per outcome, including a harness that exits 1 while every check is green (outcome
+  `passed`, the exit code recorded) and a harness that times out;
+- a file that appears outside `edit` after the harness ran gives `bad_files` and is listed;
+- two runs of one card at the same fixed time get two different folders, both with a `meta.json`.

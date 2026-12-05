@@ -5,7 +5,7 @@ store and a factory is in `docs/archive/DESIGN-2026-11.md` and was never built.
 
 ## Boundary
 
-Projects (StudioPilot, song videos, anything) give llm-dev a spec and a kind of job
+Projects give llm-dev a spec and a kind of job
 (`WORKSHOP.md`) and get commits and a report back. llm-dev holds no project content: no project
 paths as defaults, no project cards in git, no project names in the code. Inside llm-dev, which
 model does a job is decided in one place (`models.toml` `[roles]`, explained in `docs/ROUTING.md`).

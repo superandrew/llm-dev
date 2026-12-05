@@ -43,56 +43,52 @@ Models are named only in `models.toml` `[roles]` and `docs/ROUTING.md`; this fil
 
 ## Writing cards
 
-Cards come from a spec (`WORKSHOP.md`). For each piece of work choose one:
+The local model gets instructions and writes the code. A card never contains code: no function
+bodies, no snippets, no pseudocode, no test code, no exact lines to paste. Cards come from a spec
+(`WORKSHOP.md`). For each piece of work choose one:
 
-- **Write it yourself** when it is a few lines, when it is delicate (processes and kill, data
-  loss, concurrency, a subtle rule), or when the card would end up spelling out the lines anyway.
-- **A short card** for the rest. The supervisor spends its tokens on the cause, the names and the
-  tests; the local model writes the bodies.
+- **Write it yourself** when it is a few lines or delicate (processes and kill, data loss,
+  concurrency, a subtle rule).
+- **A card** for the rest: the supervisor spends its tokens on understanding the problem and
+  saying what must be true; the local model decides how and writes it.
 
-A short card has four parts. Model: `docs/card-example.md` (card 027).
+A card has four parts. Model: `docs/card-example.md`.
 
 1. **Cause.** One paragraph: what is wrong or missing, why it matters, and the evidence (a run,
    an E-number, `file:line`). The model chooses better when it knows why.
-2. **Do.** The behaviour in a few bullets, one per file. Name everything that other code,
-   tests or checks rely on: files, functions and signatures, constants with their values, dict
-   keys, CLI flags, environment variables, messages. Do not write function bodies.
-3. **Tests.** Each case with its exact input and expected value, the file, the existing test to
-   sit next to, and the fakes to use (`run=`, clock, config path). Describe the cases, not the test
-   code. Local models write wrong tests more often than wrong code: on card 011 gpt-oss wrote
-   correct code twice and failed both times on its own tests.
+2. **Do.** The behaviour in a few bullets, in words. Name only what other code, tests or checks
+   rely on (a file, a function the callers use, a key in a result, a flag, a message), never how
+   to build it.
+3. **Tests.** The cases in words: the situation, and what must come out. The file and the
+   existing test to sit next to, and which fakes to use (`run=`, clock, config path). The model
+   writes the tests.
 4. **Front matter** with the checks (below).
 
-When a short card goes red, read why before running it again. A misunderstanding means the card
-was ambiguous: fix that sentence and run once more. If it fails on the same point twice, write
-that part yourself.
+When a card goes red, read why before running it again. A misunderstanding means the card was
+ambiguous: fix that sentence and run once more. If it fails on the same point twice, write that
+part yourself. Never answer a red card with code in the card.
 
 Which role runs it: `card` when the design is settled in the card; `reasoning` when the card leaves
 a choice (an algorithm, edge cases); an agent harness when the work needs running the code to get
-it right. Measured so far: one short card, 027, on `card`, green first try in 27 s
-(`runs/20261204-230849-027`). One card is a signal, not a measure: the 10-card study (`bin/study`)
-must be redone on short cards.
+it right (E13, E15, E16).
 
-### Guardrails against dictation
+### Guardrails
 
-Agreed with Codex on 5 Dec (`docs/REVIEW-DISCUSSION.md`). In November the supervisor drifted into
-dictating code: every red card made the next one more detailed, and the measures (green, likeness
-to the landed code) rewarded it while nobody counted the supervisor's tokens.
+Agreed with Codex on 5 Dec (`docs/REVIEW-DISCUSSION.md`).
 
 - **The measure is frontier tokens per accepted task**, input, output and cache apart, failed
   attempts and fallbacks included, next to quality and time. Claude Code: `bin/tokens cloud
   SESSION`; Codex: `token_count` in `~/.codex/sessions/*.jsonl` (reader still to validate).
   Exact only with sessions dedicated to the task; otherwise it is an estimate and is said so.
   Missing usage is `null`, never 0, and then any saving is "not shown".
-- **Likeness to the landed code is descriptive only**, never a reason to promote. Quality is the
-  spec's acceptance and independent checks (hidden tests where they exist).
-- **A red card gets a diagnosis**: ambiguous spec, tool limit, worker error or environment. Never
-  an automatic, more detailed card. Set the attempt budget before; two reds on the same point, or
-  the budget spent, means the supervisor writes that part, and the failed attempts stay in the
-  task's cost.
-- **Ask of every card: does the worker still have real implementation decisions to take?** Prose
-  can dictate as much as code. Record the lines of code in the card next to the lines of the
-  patch: a hint, not a threshold; if it grows over time, the drift is back.
+- **Likeness to existing code is never a reason to promote.** Quality is the spec's acceptance and
+  independent checks (hidden tests where they exist).
+- **A red card gets a diagnosis**: ambiguous spec, tool limit, worker error or environment. Set
+  the attempt budget before; two reds on the same point, or the budget spent, means the supervisor
+  writes that part, and the failed attempts stay in the task's cost.
+- **Ask of every card: does the worker still have the implementation decisions to take?** Prose
+  can spell out an implementation as much as code can. If the answer is no, rewrite the card or
+  write the code yourself.
 - **No claim of savings** without a direct-writing baseline on comparable tasks, with question,
   budget and threshold fixed in `docs/EXPERIMENTS.md` before the runs.
 
@@ -104,22 +100,18 @@ to the landed code) rewarded it while nobody counted the supervisor's tokens.
 - List under `read` every repo file the reply may mention (`models.toml`, `bin/llm`,
   `.aider.model.settings.yml`...). When a reply names a file outside the chat, Aider asks to
   add it, drops the reply's edits and the model then claims it is done: a green run with no diff.
-- Give expected test values as expressions (`65 * fit.GB`), not computed numbers.
 - A `grep` check must match a name the card fixes (a constant, an environment variable), never
   text the model is free to word.
 - A new test file needs a check that runs it (`python3 -m unittest tests.test_x -v`): an empty
   test module passes `discover`.
 - With `whole`, any text line before a code fence becomes a file name.
-- A file the card names as a model to copy ("like `tests/test_x.py`") goes in `read`: the
+- A file the card points to as an example of the style (`tests/test_x.py`) goes in `read`: the
   model sees only `edit` and `read`, and otherwise guesses (pytest, wrong imports).
-- A line that appears several times in a file needs an anchor (the `def` line it belongs to):
-  the model edits the first matches.
 - A new file in `diff` format starts empty: tell the model its SEARCH section is empty, or it
   loops on failed SEARCH blocks until the timeout.
 - Green can be fake. Seen: a method indented inside the previous one (an `ast.walk` loader
   still finds it), new tests at module level that never run, and code that detects the test's
-  mock to pass. Read the diff, give the exact call of each test, and load methods from
-  `ClassDef.body` only.
+  mock to pass. Read the diff and every new test.
 
 ## Models
 

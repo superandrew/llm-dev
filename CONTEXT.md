@@ -15,8 +15,8 @@ put the Mac to work, with no code sent online. Three parts (`DESIGN.md`):
 - **Rules**: how cards are written and runs reviewed (`SUPERVISOR.md`, `AGENTS.md`), how a model
   is promoted (`docs/ROUTING.md`, `docs/EXPERIMENTS.md`).
 
-Projects using it: StudioPilot (`~/code/studiopilot`) and the song videos (song-video skill).
-They give a spec and a kind of job, never a model. Andrew prefers usable speed over a smarter
+Projects use it from outside: they give a spec and a kind of job, never a model, and
+llm-dev holds nothing of theirs. Andrew prefers usable speed over a smarter
 model that is too slow; a faster engine is spent on quality (reasoning on, bigger weights).
 
 ## Who does what
@@ -42,7 +42,6 @@ Disk 98% full on 5 Dec (40 GB free): free weights before any download, and ask A
 |---|---|
 | `~/code/llm-dev` | this repo; `runs/` (every run), `state/` (logs, pids), `work/` (projects' cards) are not tracked |
 | `~/models/mlx`, `~/models/gguf` | weights; splash drafts in the Hugging Face cache |
-| `~/code/studiopilot-local` | sandbox clone where StudioPilot cards run |
 
 ## State (5 Dec 2026, 07:10)
 
@@ -65,9 +64,9 @@ Disk 98% full on 5 Dec (40 GB free): free weights before any download, and ask A
 |---|---|---|
 | 1 | Docs: archive the old ones, cut `CONTEXT.md` and `README.md` to the present, one-page `DESIGN.md` | done 5 Dec |
 | 2 | Delete dead code (factory, dashboard and TUI, `bin/experiment`, `bootstrap.py`, `cards/`) (the example card is kept as `docs/card-example.md`) and `models.toml` entries without weights | half done 5 Dec: factory, dashboard, `bin/experiment`, `bootstrap.py`, `cards/` gone; TUI and `models.toml` after E15 (runs load the CLI) |
-| 3 | Workshop (`docs/REVIEW.md` R1, R2, R5): `bin/batch` general (no StudioPilot defaults, card outside the project's repo, suite from the card's checks, exact run id); distinct outcomes (harness exit, checks, timeout; no card without checks); stray-file check after the checks; `AGENTS.md` without `cards/` | R1 (outcomes, no card without checks, unique run folder) and R2 (stray files after checks, dirty repo refused) merged 5 Dec (E16); left: `bin/batch` general, R5 |
+| 3 | Workshop (`docs/REVIEW.md` R1, R2, R5) | R1 (outcomes, no card without checks, unique run folder) and R2 (stray files after checks, dirty repo refused) merged 5 Dec (E16); `bin/batch` and `bin/study` general (REPO and SRC required, card copies in an excluded `.llm-dev/`, Aider leaves nothing in the repo, suite only from checks or SUITE), tried on a non-Python repo. Done 5 Dec |
 | 3b | Honest Lab (R3, R4): agents' tokens measured or `null`; manifest per run (llm-dev and project commit, card hash, resolved model, tool versions, thermal state); supervisor tokens per task (`bin/tokens`, Codex reader to validate) | after 3 |
-| 4 | Lab: the 10 study cards rewritten as short cards (cause, names, tests; no code), kept in an untracked local list; the study redone on them, new configuration against production | next: the dictated set is retired (Andrew, 5 Dec; E17) |
+| 4 | Lab: the 10 study cards rewritten as short cards (cause, names, tests; no code), kept in an untracked local list; the study redone on them, new configuration against production | next: the old card set is retired (Andrew, 5 Dec; E17) |
 | 5 | Weights: delete what E13/E14 make useless (candidates: Qwen3-Coder-Next 6-bit 60 GB, one of Qwen4 8-bit 72 GB / Unsloth 45 GB, gpt-oss 59 GB) | Andrew decides on the numbers |
 
 ## Open

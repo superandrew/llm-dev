@@ -1,6 +1,6 @@
 # Workshop: how a project asks llm-dev for work
 
-For whoever works on another project (StudioPilot, a song video, anything) and wants local models
+For whoever works on another project and wants local models
 to write the code. The project gives a **spec**; everything after it (cards, models, engines,
 harnesses, runs) belongs to llm-dev and is not written down in the project.
 
@@ -14,7 +14,7 @@ A short Markdown file in the project's repo, where the project keeps its plans. 
   not change), and the files that show how things are done there.
 - **Acceptance**: how to tell it works. The project's own commands (test suite, smoke checks) and
   the cases that must hold, with inputs and expected results where they are known.
-- **Kind of work**, only when it is not plain code: `scene` for a video scene. Never a model.
+- **Kind of work**, only when it is not plain code (a role of `models.toml`, such as `scene`). Never a model.
 
 A spec does not say how to split the work, which files each step edits, or what the code looks
 like. If something is delicate enough that the code itself matters, say what makes it delicate.
@@ -36,8 +36,3 @@ The supervisor (usually the same Claude session, from whatever folder) reads `SU
 
 The project's history keeps the spec and the commits. How the code was obtained stays in llm-dev
 (`runs/`, `docs/EXPERIMENTS.md`).
-
-## Still to do (redesign)
-
-`bin/batch` still defaults to StudioPilot's paths and copies each card into
-`REPO/docs/tasks/local/`; both should move out of the project.

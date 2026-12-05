@@ -202,7 +202,10 @@ def aider_command(
         cmd.extend(["--edit-format", card.edit_format])
 
     cmd.extend(BASE_FLAGS)
-    cmd.extend(["--chat-history-file", history_path])
+    # both histories in the run folder: Aider must leave nothing in the project's repo
+    cmd.extend(["--chat-history-file", history_path,
+                "--input-history-file",
+                os.path.join(os.path.dirname(history_path), "aider.input.history")])
     if read_agents:  # the repository's rules for the worker, when it has them
         cmd.extend(["--read", "AGENTS.md"])
     cmd.extend(["--read", card.path])

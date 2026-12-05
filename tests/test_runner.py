@@ -248,6 +248,14 @@ class TestAiderCommand(unittest.TestCase):
         _, env = aider_command(card, m, "http://x/v1", "h.md")
         self.assertEqual(env["BROWSER"], "true")
 
+    def test_aider_command_keeps_its_histories_in_the_run_folder(self):
+        from llmdev.registry import Model
+        card = Card(path="c.md", id="001", title="Test", edit=("f.py",), read=(),
+                    checks=("true",), commit="feat: test")
+        m = Model(name="t", backend="splash", model="local/x", ctx=4096, port=8094)
+        cmd, _ = aider_command(card, m, "http://x/v1", "/runs/r1/aider.md")
+        self.assertEqual(cmd[cmd.index("--input-history-file") + 1], "/runs/r1/aider.input.history")
+
     def test_aider_command_llama(self):
         from llmdev.registry import Model
         card = Card(

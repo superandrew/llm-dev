@@ -5,7 +5,7 @@ host = "127.0.0.1"
 # Which model does which job. Change a role only after bin/study confirms it (docs/ROUTING.md).
 [roles]
 card = "qwen4-splash"
-scene = "qwen4-splash"  # a video scene (three.js/GLSL) from a card
+scene = "qwen4-splash"  # a three.js/GLSL scene from a card
 card-small = "qwen-coder-next-mlx6"
 reasoning = "qwen38-splash-think"
 agent = "gpt-oss-120b-gguf-128k"

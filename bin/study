@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Overnight model study on real StudioPilot cards and on the llm-dev evals.
+"""Model study: replays a project's real cards and the llm-dev evals with several models.
 
     bin/study                 the full matrix below
     bin/study --dry           create and remove the worktrees, run no model
 
 Each card is replayed in a throwaway git worktree of the clone, at the commit
 just before the one that landed it in main, with the card text of today.
-After the run: the card's checks (runner), the whole suite, and the distance
+After the run: the card's checks (runner), the project's SUITE if given, and the distance
 of the model's files from the code that landed (lines that differ, -w).
 
 Env: OUT (results folder, must not exist; default runs/study-<time>),
 MODELS, EVAL_MODELS, CARDS (space separated), TIMEOUT (s per card),
-REPO (clone), SRC (cards folder), REPEAT (runs per card and model, default 1),
+REPO (clone) and SRC (cards folder), both required with CARDS; LANDED ("card:commit ..."); SUITE (command); REPEAT (runs per card and model, default 1),
 HARNESS (aider, opencode or qwen; default aider),
 BASE (commit to start from for a card that has not landed yet: kind "new",
 no distance from landed code). Results: runs/study-<time>/ (results.jsonl,
@@ -32,40 +32,25 @@ except ModuleNotFoundError:  # only for a dry run on an old python
 
 LAB = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 HOME = os.path.expanduser("~")
-REPO = os.environ.get("REPO", f"{HOME}/code/studiopilot-local")
-SRC = os.environ.get("SRC", f"{HOME}/code/studiopilot/docs/tasks")
+REPO = os.environ.get("REPO", "")  # the project's clone, required with CARDS
+SRC = os.environ.get("SRC", "")    # the folder with the cards, required with CARDS
+SUITE = os.environ.get("SUITE", "")  # optional: the project's whole test suite, run after each card
 LLM = os.path.join(LAB, "bin", "llm")
 
 MODELS = os.environ.get(
-    "MODELS", "qwen-coder-next-mlx6 gpt-oss-120b-gguf-128k qwen38-mlx").split()
-EVAL_MODELS = os.environ.get("EVAL_MODELS", "qwen38-mlx").split()
+    "MODELS", "card").split()
+EVAL_MODELS = os.environ.get("EVAL_MODELS", "card").split()
 EVALS = ["durations", "cron"]
 EVAL_REPEAT = 3
 TIMEOUT = int(os.environ.get("TIMEOUT", "1200"))
 
-# card -> commit that landed it in main. "trap": red with Qwen on 9-11 Nov
-# (new file / whole format); "control": green with Qwen.
-CARDS = {
-    "061": ("05f87e6", "trap"),
-    "064": ("484bc7c", "trap"),
-    "068": ("8368c22", "trap"),
-    "071": ("34ef86f", "trap"),
-    "072": ("34ef86f", "trap"),
-    "063": ("6da462c", "control"),
-    "065": ("bd7c53e", "control"),
-    "069": ("6fd755d", "control"),
-    "076": ("2981832", "control"),
-    "078": ("1cd2806", "control"),
-}
-# short-spec cards of the delegation run (Nov), landed in main: design work, not copying
-DESIGN_CARDS = {"081": ("118fa36", "design"), "082": ("55ab948", "design")}
-# Retired on 5 Dec 2026 (Andrew): these are dictated cards, the task was copying. Kept only so
-# old results can be read; a study now names its cards with CARDS (short cards, step 4).
-if not os.environ.get("CARDS") and "--dry" not in sys.argv:
-    raise SystemExit("bin/study: set CARDS; the dictated 10-card set is retired (CONTEXT.md, step 4)")
-if os.environ.get("CARDS"):
-    CARDS = {c: CARDS.get(c) or DESIGN_CARDS.get(c) or (None, "new")
-             for c in os.environ["CARDS"].split()}
+# A study names its cards with CARDS; LANDED ("card:commit ...") gives the commit that landed each
+# one, so the run starts just before it. Without it, BASE is the start for every card.
+KNOWN_CARDS = dict((c, (ref, "landed")) for c, ref in
+                   (x.split(":") for x in os.environ.get("LANDED", "").split()))
+if os.environ.get("CARDS") and not (REPO and SRC):
+    raise SystemExit("bin/study: CARDS needs REPO and SRC")
+CARDS = {c: KNOWN_CARDS.get(c) or (None, "new") for c in os.environ.get("CARDS", "").split()}
 BASE = os.environ.get("BASE", "")
 REPEAT = int(os.environ.get("REPEAT", "1"))
 HARNESS = os.environ.get("HARNESS", "aider")
@@ -185,11 +170,14 @@ def run_card(card, model, rep=1):
     if code:
         log(f"{card} {model}: worktree failed: {out}")
         return
-    os.makedirs(os.path.join(wt, "docs/tasks/local"), exist_ok=True)
-    rel = os.path.join("docs/tasks/local", os.path.basename(src))
+    os.makedirs(os.path.join(wt, ".llm-dev/cards"), exist_ok=True)
+    with open(os.path.join(wt, ".llm-dev", ".gitignore"), "w") as f:
+        f.write("*\n")  # git never sees the card copy
+    rel = os.path.join(".llm-dev/cards", os.path.basename(src))
     with open(src) as f, open(os.path.join(wt, rel), "w") as g:
         g.write(f.read())
-    os.symlink(os.path.join(REPO, ".venv"), os.path.join(wt, ".venv"))
+    if os.path.isdir(os.path.join(REPO, ".venv")):  # a Python project's environment
+        os.symlink(os.path.join(REPO, ".venv"), os.path.join(wt, ".venv"))
 
     row = {"card": card, "kind": kind, "model": model, "harness": HARNESS, "repeat": rep, "base": base[:7], "ref": ref,
            "edit_format": meta.get("edit_format"), "edits": edits}
@@ -228,12 +216,14 @@ def run_card(card, model, rep=1):
 
     if DRY:
         row["suite"] = "dry"
-    else:
-        code, out = sh([".venv/bin/python", "-m", "unittest", "discover", "-s", "tests"],
-                       cwd=wt, timeout=600)
-        m = re.findall(r"^(Ran \d+ tests.*|OK.*|FAILED.*)$", out, re.M)
-        row["suite"] = " ".join(m)
-    row["suite_ok"] = row["suite"].endswith("OK") or " OK" in row["suite"]
+        row["suite_ok"] = True
+    elif SUITE:
+        code, out = sh(["sh", "-c", SUITE], cwd=wt, timeout=600)
+        row["suite"] = (out.strip().splitlines() or [""])[-1][:120]
+        row["suite_ok"] = code == 0
+    else:  # the card's checks already ran the tests the project asked for
+        row["suite"] = "not run (no SUITE)"
+        row["suite_ok"] = True
     row["fence_in_file"] = any(
         os.path.exists(os.path.join(wt, e)) and
         any(l.startswith("```") for l in open(os.path.join(wt, e), errors="replace"))
