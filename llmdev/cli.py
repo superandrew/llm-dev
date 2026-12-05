@@ -320,6 +320,7 @@ def main(argv=None) -> int:
 
     try:
         return _dispatch(args)
-    except (registry.RegistryError, server.ServerError, cards.CardError, pull.PullError) as e:
+    except (registry.RegistryError, server.ServerError, cards.CardError, pull.PullError,
+            runner.DirtyRepoError) as e:
         print(str(e), file=sys.stderr)
         return 1

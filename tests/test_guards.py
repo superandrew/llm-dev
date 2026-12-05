@@ -6,7 +6,7 @@ from datetime import datetime
 
 from llmdev.cards import Card
 from llmdev.registry import Model
-from llmdev.runner import changed_paths, empty_files, run_card
+from llmdev.runner import DirtyRepoError, changed_paths, empty_files, run_card
 
 
 class TestChangedPaths(unittest.TestCase):
@@ -331,10 +331,7 @@ class TestRunCardGuards(unittest.TestCase):
 
             def fake_run(cmd, **kwargs):
                 if isinstance(cmd, list) and cmd[0] == "git" and cmd[1] == "status":
-                    if len(calls) == 0:
-                        stdout = " M file1.py\0 M pre.txt\0"
-                    else:
-                        stdout = " M file1.py\0"
+                    stdout = " M file1.py\0?? pre.txt\0"
                     result = type('obj', (object,), {
                         'returncode': 0,
                         'stdout': stdout,
@@ -594,6 +591,91 @@ class TestRunCardGuards(unittest.TestCase):
             with patch("llmdev.cli.ROOT", Path(tmp)), patch("llmdev.cli.server.health", return_value=True), patch("llmdev.cli.cards.parse"), patch("llmdev.cli.runner.run_card", return_value={"passed": True}) as run_card, patch("builtins.print"):
                 self.assertEqual(cli.main(["run", "c.md", "--model", "m1", "--timeout", "5"]), 0)
         self.assertEqual(run_card.call_args.kwargs["timeout_s"], 5)
+
+
+class TestRunCardOutsideEdit(unittest.TestCase):
+    """Files outside the card's edit list: dirty at start, written by checks, untracked."""
+
+    def run_with(self, status, harness=None, check=None):
+        """Run card 001 (edit file1.py) in a temp repo with a fake run.
+
+        status() gives the git status stdout; harness(repo) and check(repo) are
+        called when the fake runs the harness or a check. Returns (meta, calls).
+        """
+        card = Card(path="cards/001.md", id="001", title="Test", edit=("file1.py",),
+                    read=(), checks=("echo test",), commit="feat: test")
+        m = Model(name="test", backend="ollama", model="qwen3-coder-next",
+                  ctx=4096, port=11434)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = tmp.name
+        runs_dir = os.path.join(repo, "runs")
+        os.makedirs(runs_dir)
+        with open(os.path.join(repo, "file1.py"), "w") as f:
+            f.write("x")
+        with open(os.path.join(repo, "pre.txt"), "w") as f:
+            f.write("pre")
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            stdout = ""
+            if isinstance(cmd, list) and cmd[:2] == ["git", "status"]:
+                stdout = status()
+            elif isinstance(cmd, str):
+                if check:
+                    check(repo)
+            elif cmd[0] != "git" and harness:
+                harness(repo)
+            return subprocess.CompletedProcess(cmd, 0, stdout, "")
+
+        meta = run_card(card, m, "http://127.0.0.1:11434/v1", repo, runs_dir,
+                        run=fake_run, now=lambda: datetime(2024, 1, 1, 12, 0, 0))
+        return meta, calls
+
+    def test_file_written_by_check_is_stray(self):
+        written = []
+
+        def check(repo):
+            with open(os.path.join(repo, "out.txt"), "w") as f:
+                f.write("out")
+            written.append("out.txt")
+
+        def status():
+            return " M file1.py\0" + "".join(f"?? {p}\0" for p in written)
+
+        meta, _ = self.run_with(status, check=check)
+        self.assertEqual(meta["stray_files"], ["out.txt"])
+        self.assertFalse(meta["passed"])
+
+    def test_dirty_tracked_file_refused_before_harness(self):
+        cmds = []
+
+        def status():
+            cmds.append("status")
+            return " M other.py\0"
+
+        def harness(repo):
+            cmds.append("harness")
+
+        with self.assertRaises(DirtyRepoError) as ctx:
+            self.run_with(status, harness=harness)
+        self.assertIn("other.py", str(ctx.exception))
+        self.assertEqual(cmds, ["status"])
+
+    def test_untracked_file_left_alone_is_fine(self):
+        meta, _ = self.run_with(lambda: " M file1.py\0?? pre.txt\0")
+        self.assertEqual(meta["stray_files"], [])
+        self.assertTrue(meta["passed"])
+
+    def test_untracked_file_modified_during_run_is_stray(self):
+        def harness(repo):
+            with open(os.path.join(repo, "pre.txt"), "w") as f:
+                f.write("changed")
+
+        meta, _ = self.run_with(lambda: " M file1.py\0?? pre.txt\0", harness=harness)
+        self.assertEqual(meta["stray_files"], ["pre.txt"])
+        self.assertFalse(meta["passed"])
 
 
 if __name__ == "__main__":
