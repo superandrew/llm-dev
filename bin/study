@@ -12,6 +12,7 @@ of the model's files from the code that landed (lines that differ, -w).
 Env: OUT (results folder, must not exist; default runs/study-<time>),
 MODELS, EVAL_MODELS, CARDS (space separated), TIMEOUT (s per card),
 REPO (clone), SRC (cards folder), REPEAT (runs per card and model, default 1),
+HARNESS (aider, opencode or qwen; default aider),
 BASE (commit to start from for a card that has not landed yet: kind "new",
 no distance from landed code). Results: runs/study-<time>/ (results.jsonl,
 summary.md, one patch per run, study.log); runs/study-latest points there.
@@ -56,10 +57,14 @@ CARDS = {
     "076": ("2981832", "control"),
     "078": ("1cd2806", "control"),
 }
+# short-spec cards of the delegation run (Nov), landed in main: design work, not copying
+DESIGN_CARDS = {"081": ("118fa36", "design"), "082": ("55ab948", "design")}
 if os.environ.get("CARDS"):
-    CARDS = {c: CARDS.get(c) or (None, "new") for c in os.environ["CARDS"].split()}
+    CARDS = {c: CARDS.get(c) or DESIGN_CARDS.get(c) or (None, "new")
+             for c in os.environ["CARDS"].split()}
 BASE = os.environ.get("BASE", "")
 REPEAT = int(os.environ.get("REPEAT", "1"))
+HARNESS = os.environ.get("HARNESS", "aider")
 
 DRY = "--dry" in sys.argv
 
@@ -182,7 +187,7 @@ def run_card(card, model, rep=1):
         g.write(f.read())
     os.symlink(os.path.join(REPO, ".venv"), os.path.join(wt, ".venv"))
 
-    row = {"card": card, "kind": kind, "model": model, "repeat": rep, "base": base[:7], "ref": ref,
+    row = {"card": card, "kind": kind, "model": model, "harness": HARNESS, "repeat": rep, "base": base[:7], "ref": ref,
            "edit_format": meta.get("edit_format"), "edits": edits}
     waited = time.time()
     row["cool_start"] = cool()
@@ -194,7 +199,8 @@ def run_card(card, model, rep=1):
     else:
         try:
             code, out = sh([LLM, "run", rel, "--model", model, "--repo", ".",
-                            "--timeout", str(TIMEOUT)], cwd=wt, timeout=TIMEOUT + 900)
+                            "--timeout", str(TIMEOUT), "--harness", HARNESS],
+                           cwd=wt, timeout=TIMEOUT + 900)
         except subprocess.TimeoutExpired:
             code, out = -9, "killed by bin/study"
     row["seconds"] = round(time.time() - start)

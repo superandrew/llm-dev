@@ -64,7 +64,7 @@ Disk 98% full on 5 Dec (40 GB free): free weights before any download, and ask A
 | # | Step | Status |
 |---|---|---|
 | 1 | Docs: archive the old ones, cut `CONTEXT.md` and `README.md` to the present, one-page `DESIGN.md` | done 5 Dec |
-| 2 | Delete dead code (factory, dashboard and TUI, `bin/experiment`, `bootstrap.py`, `cards/`) (the example card is kept as `docs/card-example.md`) and `models.toml` entries without weights | next (the Mac is free since 05:43) |
+| 2 | Delete dead code (factory, dashboard and TUI, `bin/experiment`, `bootstrap.py`, `cards/`) (the example card is kept as `docs/card-example.md`) and `models.toml` entries without weights | half done 5 Dec: factory, dashboard, `bin/experiment`, `bootstrap.py`, `cards/` gone; TUI and `models.toml` after E15 (runs load the CLI) |
 | 3 | `bin/batch` general: no StudioPilot defaults, card outside the project's repo, test suite from the card's checks | short cards for the local model |
 | 4 | Lab: the study's real cards in an untracked local list; the study redone with short cards | after 3 |
 | 5 | Weights: delete what E13/E14 make useless (candidates: Qwen3-Coder-Next 6-bit 60 GB, one of Qwen4 8-bit 72 GB / Unsloth 45 GB, gpt-oss 59 GB) | Andrew decides on the numbers |
