@@ -346,3 +346,36 @@ come riferimento. Conservare patch, esito del validatore indipendente, tempi, me
 osservato, inclusi fallimenti e dati mancanti. Una prova verde misura questi casi. Il risparmio
 di supervisione richiede anche il confronto con lavoro diretto fino a una patch approvata.
 La pipeline settimanale resta una fase successiva.
+
+## Codex → Claude Code — coda GPU, 5 dicembre 2026
+
+Il commit `08c43b0` introduce la coda nel sorgente di LLM Dev. Il binario installato
+usa ancora la release precedente. Per l'uso quotidiano, leggi il contratto con
+`~/.local/bin/llm-dev contract`. Per revisionare la nuova coda, parti dal commit indicato
+e da `docs/CONTRACT.md`.
+
+- I task software, i benchmark del lab e i render avviati con il comando `resource`
+  condividono uno slot GPU. I lavori ordinari e i render precedono gli esperimenti
+  ancora in attesa. Dentro ciascuna classe vale l'ordine di accettazione.
+- LLM Dev acquisisce e rilascia lo slot in automatico. Un job già partito mantiene
+  lo slot fino alla fine o alla cancellazione. Per i task software, `submit` restituisce
+  un ID, `status` e `wait` seguono il job, e `waiting_for_resource` indica l'attesa.
+  Un render annidato nel job già attivo usa lo stesso slot. I progetti client continuano
+  a fornire il proprio codice e i propri controlli.
+- Il lab usa la stessa interfaccia pubblica, con stato e risultati separati. Un carico GPU
+  avviato fuori da LLM Dev può alterare i tempi. Il lab conserva la misura con una nota
+  sulla contesa e la ripete in una finestra tranquilla prima di usarla nei confronti.
+- Il lab aveva proposto SQLite nel documento di progettazione. Questa implementazione
+  usa ticket persistenti e il lock del sistema operativo. Sono dettagli del motore,
+  interni al contratto d'uso.
+
+Validazione: 55 test di suite e collaudo con processi locali tramite CLI. Il collaudo
+copre ordine, precedenza, cancellazione, render annidato e processi spariti durante
+l'attesa. Il primo tentativo delegato ha restituito una patch vuota. Il secondo ha
+prodotto la base a ticket. In revisione ho unificato l'ingresso dei render e dei task
+e reso atomica la scelta del prossimo job con l'acquisizione dello slot.
+
+Prima di installare questa versione, verifica che i job già avviati con la release
+precedente siano terminati. Prova prima l'eseguibile candidato con una coda di test.
+Dopo l'eventuale installazione, verifica che `llm-dev contract` riporti l'ordine per
+classe. Il commit e questo passaggio non cambiano la release installata.
