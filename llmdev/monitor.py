@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from . import config, engine, runtimes, store
 
 ACTIVE = {"queued", "waiting_for_resource", "preparing", "starting_model", "running", "checking", "finalizing"}
+WAITING = {"queued", "waiting_for_resource"}
 
 
 def _tasks(root=None):
@@ -27,12 +28,37 @@ def _tasks(root=None):
 
 
 def pick(root=None):
-    """The newest active task, else the newest task."""
+    """The task at work, else the next one in the queue, else the newest task."""
     rows = _tasks(root)
     if not rows:
         raise ValueError("No tasks in " + str(Path(root or config.state_root()) / "tasks"))
-    active = [t for t in rows if t.get("status") in ACTIVE]
-    return (active or rows)[-1]["id"]
+    working = [t for t in rows if t.get("status") in ACTIVE - WAITING]
+    waiting = [t for t in rows if t.get("status") in WAITING]
+    return (working[-1] if working else waiting[0] if waiting else rows[-1])["id"]
+
+
+def newest(root=None):
+    rows = _tasks(root)
+    if not rows:
+        raise ValueError("No tasks yet")
+    return rows[-1]["id"]
+
+
+def render_list(root=None, limit=30):
+    rows = _tasks(root)[-limit:]
+    out = [f"{'when':<11} {'task':<8} {'state':<16} {'repo':<16} goal"]
+    for t in rows:
+        when = datetime.fromisoformat(t["created_at"]).astimezone().strftime("%d/%m %H:%M") if t.get("created_at") else "?"
+        state = "queued" if t.get("status") in WAITING else str(t.get("status"))
+        out.append(f"{when:<11} {t['id'][:8]:<8} {state[:16]:<16} {Path(t.get('source_repo', '?')).name[:16]:<16} "
+                   + (t.get("goal") or "").replace("\n", " ")[:70])
+    return "\n".join(out) if rows else "No tasks yet"
+
+
+def queue(root=None):
+    """Active tasks in order: the one at work first, then the waiting ones by submission."""
+    rows = [t for t in _tasks(root) if t.get("status") in ACTIVE]
+    return [t for t in rows if t["status"] not in WAITING] + [t for t in rows if t["status"] in WAITING]
 
 
 def _lines(path, limit=200_000):
@@ -129,10 +155,18 @@ def render(task_id, root=None):
     t = engine.status(task_id, root)
     out = []
     att = (t.get("attempts") or [{}])[-1]
-    out.append(f"LLM-DEV  {datetime.now():%H:%M:%S}  task {task_id[:8]}  {t.get('status', '?').upper()}"
+    shown = "QUEUED" if t.get("status") in WAITING else t.get("status", "?").upper()
+    out.append(f"LLM-DEV  {datetime.now():%H:%M:%S}  task {task_id[:8]}  {shown}"
                f"  attempt {att.get('attempt', '-')}  elapsed {_dur(_seconds(t))}")
     out.append(f"repo   {t.get('source_repo', '?')} @ {str(t.get('base_commit', ''))[:8]}")
     out.append("goal   " + (t.get("goal") or "").replace("\n", " ")[:240])
+    line = queue(root)
+    if len(line) > 1 or (line and line[0]["id"] != task_id):
+        out.append("-- queue (one task at a time)")
+        for i, q in enumerate(line):
+            state = "queued" if q["status"] in WAITING else q["status"]
+            mark = ">" if q["id"] == task_id else " "
+            out.append(f" {mark} {i + 1}. {q['id'][:8]}  {state:<15} {(q.get('goal') or '').replace(chr(10), ' ')[:90]}")
     out.append("-- steps")
     events = []
     for line in _lines(folder / "events.jsonl"):
@@ -172,7 +206,18 @@ def render(task_id, root=None):
     return "\n".join(out), t.get("status") in ACTIVE
 
 
+def resolve(prefix, root=None):
+    """A full task id from the short prefix the views print."""
+    if prefix is None or len(prefix) == 32:
+        return prefix
+    found = [t["id"] for t in _tasks(root) if t["id"].startswith(prefix)]
+    if len(found) != 1:
+        raise ValueError(f"No single task starts with {prefix!r}")
+    return found[0]
+
+
 def watch(task_id=None, root=None, interval=3.0, once=False):
+    task_id = resolve(task_id, root)
     tty = sys.stdout.isatty() and not once
     try:
         while True:

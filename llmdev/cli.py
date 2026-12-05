@@ -12,15 +12,18 @@ HELP = """llm-dev: local engine that carries out software tasks and returns a pa
 usage: llm-dev <command> [options]        llm-dev <command> -h for its options
 
 Follow the work
-  watch [TASK]        live view of a task (default: the newest active one)
+  list                tasks, newest last
+  watch [TASK]        live view (default: the task at work, then the queue)
   stats               all tasks: time, outcome, local tokens
+
+TASK is the full id or its first characters; status, wait and events default to the newest task
 
 Tasks
   submit              start a task in the background (--repo, --request)
   run                 run a task and wait for it
-  status TASK         task state as JSON
-  wait TASK           wait until the task ends
-  events TASK         the task's event log
+  status [TASK]       task state as JSON
+  wait [TASK]         wait until the task ends
+  events [TASK]       the task's event log
   cancel TASK         stop a task
   review TASK         approve or reject the patch (--decision, --note)
   apply TASK          apply an approved patch to the source repository
@@ -54,7 +57,8 @@ def main(argv=None):
         q.add_argument("--details", action="store_true", help="Include full measurement records")
     for name in ("status", "wait", "cancel", "events", "apply", "_work"):
         q = sub.add_parser(name)
-        q.add_argument("task")
+        # Read-only commands default to the newest task; commands that act need it named.
+        q.add_argument("task", nargs="?" if name in ("status", "wait", "events") else None)
         if name == "_work":
             q.add_argument("--state", dest="worker_state")
         if name in ("status", "wait"):
@@ -65,6 +69,7 @@ def main(argv=None):
     q.add_argument("task", nargs="?")
     q.add_argument("--once", action="store_true", help="Print one frame and exit")
     q.add_argument("--interval", type=float, default=3.0)
+    sub.add_parser("list", help="Tasks, newest last: when, id, state, repo, goal")
     q = sub.add_parser("stats", help="Table of all tasks with time, outcome and local tokens")
     q.add_argument("--json", action="store_true")
     q = sub.add_parser("review")
@@ -90,6 +95,13 @@ def main(argv=None):
         return 2
     args = p.parse_args(argv)
     try:
+        if getattr(args, "task", None) is not None and args.action != "_work":
+            args.task = monitor.resolve(args.task, args.state)
+        elif args.action in ("status", "wait", "events"):
+            args.task = monitor.newest(args.state)
+        if args.action == "list":
+            print(monitor.render_list(args.state))
+            return 0
         if args.action == "watch":
             return monitor.watch(args.task, args.state, args.interval, args.once)
         if args.action == "stats":
